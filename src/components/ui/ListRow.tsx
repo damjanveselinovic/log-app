@@ -23,8 +23,8 @@ export function ListRow({
     <div className={cx("flex min-h-tap items-center gap-3 px-4 py-3", className)}>
       {icon && <span className="shrink-0 text-label-2">{icon}</span>}
       <div className="min-w-0 flex-1">
-        <div className="truncate text-body">{label}</div>
-        {detail && <div className="truncate text-footnote text-label-2">{detail}</div>}
+        <div className="text-body break-words">{label}</div>
+        {detail && <div className="text-footnote break-words text-label-2">{detail}</div>}
       </div>
       {value !== undefined && (
         <div

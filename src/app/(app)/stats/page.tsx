@@ -1,14 +1,15 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { MetricStatCard } from "@/components/stats/MetricStatCard";
+import { MetricStatSlide } from "@/components/stats/MetricStatSlide";
 import { Card, Section } from "@/components/ui/Card";
+import { SwipeCards } from "@/components/ui/SwipeCards";
 import { Page, PageHeader } from "@/components/ui/Page";
 import { PeriodControls } from "@/components/viz/PeriodControls";
 import { RankedBars } from "@/components/viz/RankedBars";
 import { StatRow, StatTile } from "@/components/viz/StatTile";
 import { getDayRecords, getSpendingByCategory, getTopPeople } from "@/lib/data/records";
 import { eachDay, logicalDate, periodLabel, periodRange, shiftPeriod } from "@/lib/dates";
-import { formatValue, getMetrics, GROUPS } from "@/lib/metrics";
+import { formatValue, getMetrics, groupMetrics } from "@/lib/metrics";
 import { parseAnchor, parsePeriod, periodHref } from "@/lib/period-params";
 import { computeStreaks, isLogged, summarize, toRecordMap } from "@/lib/stats";
 
@@ -21,7 +22,7 @@ type View = (typeof VIEWS)[number]["value"];
 
 export default function StatsPage({ searchParams }: PageProps<"/stats">) {
   return (
-    <Page>
+    <Page wide>
       <PageHeader title="Stats" />
       <Suspense fallback={<StatsSkeleton />}>
         <StatsContent searchParams={searchParams} />
@@ -61,7 +62,10 @@ async function StatsContent({ searchParams }: { searchParams: PageProps<"/stats"
   );
 
   const tracked = metrics.filter((m) => summarize(m, records, dates, today).logged > 0);
-  const untracked = metrics.filter((m) => !tracked.includes(m));
+  // A group shows all its slides (e.g. Nutrition's four) once any of them has data.
+  const allGroups = groupMetrics(metrics);
+  const groups = allGroups.filter((g) => g.metrics.some((m) => tracked.includes(m)));
+  const untracked = allGroups.filter((g) => !groups.includes(g)).flatMap((g) => g.metrics);
 
   const money = metrics.find((m) => m.id === "money");
   const moneyTotal = money ? summarize(money, records, dates, today).total : 0;
@@ -90,9 +94,9 @@ async function StatsContent({ searchParams }: { searchParams: PageProps<"/stats"
       <Section title="Overview">
         <Card className="p-4">
           <StatRow>
-            <StatTile label="Days logged" value={`${loggedDays}/${elapsed.length}`} />
-            <StatTile label="Logging streak" value={`${logging.current} ${logging.current === 1 ? "day" : "days"}`} />
-            <StatTile label="Longest streak" value={`${logging.best} ${logging.best === 1 ? "day" : "days"}`} />
+            <StatTile label="Days logged" value={`${loggedDays}/${elapsed.length}`} note="days" />
+            <StatTile label="Logging streak" value={logging.current} note={logging.current === 1 ? "day" : "days"} />
+            <StatTile label="Longest streak" value={logging.best} note={logging.best === 1 ? "day" : "days"} />
           </StatRow>
         </Card>
       </Section>
@@ -103,46 +107,58 @@ async function StatsContent({ searchParams }: { searchParams: PageProps<"/stats"
         </p>
       )}
 
-      {GROUPS.map((group) => {
-        const groupMetrics = tracked.filter((m) => m.group === group);
-        if (!groupMetrics.length) return null;
-        return (
-          <Section key={group} title={group}>
-            <div className="space-y-3">
-              {groupMetrics.map((metric) => (
-                <MetricStatCard
-                  key={metric.id}
-                  metric={metric}
-                  records={records}
-                  period={view}
-                  dates={dates}
-                  start={start}
-                  end={end}
-                  today={today}
-                  firstDate={firstDate}
-                  extra={
-                    metric.id === "money" ? (
-                      <RankedBars
-                        title="By category"
-                        rows={spendingRows}
-                        hue={metric.hue}
-                        format={(v) => formatValue({ style: "rsd" }, v)}
-                      />
-                    ) : metric.id === "people" ? (
-                      <RankedBars
-                        title="Seen most"
-                        rows={topPeople}
-                        hue={metric.hue}
-                        format={(v) => `${v} ${v === 1 ? "day" : "days"}`}
-                      />
-                    ) : undefined
-                  }
-                />
-              ))}
-            </div>
+      {/*
+        One swipeable card per group with data in this period; a slide per metric.
+        Every card has its group heading, and cards stretch to their row (flex-col +
+        SwipeCards flex-1), so two cards side by side start and end level.
+      */}
+      <div className="grid gap-x-4 md:grid-cols-2">
+        {groups.map((g) => (
+          <Section key={g.group} title={g.group} className="flex flex-col">
+            <SwipeCards
+              label={g.group}
+              slides={g.metrics.map((m) => ({ id: m.id, label: m.label, hue: m.hue }))}
+            >
+              {g.metrics.map((metric) =>
+                !tracked.includes(metric) ? (
+                  <p key={metric.id} className="py-10 text-center text-subhead text-label-2">
+                    No {metric.label.toLowerCase()} logged in this period.
+                  </p>
+                ) : (
+                  <MetricStatSlide
+                    key={metric.id}
+                    metric={metric}
+                    records={records}
+                    period={view}
+                    dates={dates}
+                    start={start}
+                    end={end}
+                    today={today}
+                    firstDate={firstDate}
+                    extra={
+                      metric.id === "money" ? (
+                        <RankedBars
+                          title="By category"
+                          rows={spendingRows}
+                          hue={metric.hue}
+                          format={(v) => formatValue({ style: "rsd" }, v)}
+                        />
+                      ) : metric.id === "people" ? (
+                        <RankedBars
+                          title="Seen most"
+                          rows={topPeople}
+                          hue={metric.hue}
+                          format={(v) => `${v} ${v === 1 ? "day" : "days"}`}
+                        />
+                      ) : undefined
+                    }
+                  />
+                ),
+              )}
+            </SwipeCards>
           </Section>
-        );
-      })}
+        ))}
+      </div>
 
       {untracked.length > 0 && tracked.length > 0 && (
         <p className="px-4 text-footnote text-label-2">

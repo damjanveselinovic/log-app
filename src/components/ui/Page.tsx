@@ -1,12 +1,24 @@
 import type { ReactNode } from "react";
 import { cx } from "@/lib/cx";
 
-/** Page container: safe areas, max width, and room for the bottom navigation. */
-export function Page({ children, className }: { children: ReactNode; className?: string }) {
+/**
+ * Page container: safe areas, max width, and room for the bottom navigation.
+ * `wide` lets card grids (Calendar, Stats) use two columns on a laptop.
+ */
+export function Page({
+  children,
+  className,
+  wide = false,
+}: {
+  children: ReactNode;
+  className?: string;
+  wide?: boolean;
+}) {
   return (
     <div
       className={cx(
         "mx-auto w-full max-w-page px-gutter",
+        wide && "md:max-w-page-wide",
         "pt-[calc(env(safe-area-inset-top)+0.75rem)]",
         "pb-[calc(env(safe-area-inset-bottom)+var(--nav-height)+2rem)]",
         className,
@@ -35,7 +47,7 @@ export function PageHeader({
             {overline}
           </p>
         )}
-        <h1 className="truncate text-large-title font-bold">{title}</h1>
+        <h1 className="text-large-title font-bold break-words">{title}</h1>
       </div>
       {action && <div className="shrink-0 pb-1">{action}</div>}
     </header>

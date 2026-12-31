@@ -1,15 +1,17 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { buttonClasses } from "@/components/ui/Button";
 import { Card, Section } from "@/components/ui/Card";
+import { SwipeCards } from "@/components/ui/SwipeCards";
 import { HeatCell } from "@/components/viz/HeatCell";
 import { MonthGrid } from "@/components/viz/MonthGrid";
 import { eachDay, formatDayMonth, formatMonthShort, periodRange } from "@/lib/dates";
+import { nutritionSummary } from "@/lib/day";
 import {
   cellState,
   formatMetricValue,
   formatValue,
-  GROUPS,
-  hueVar,
+  groupMetrics,
   intensityReference,
   type Metric,
 } from "@/lib/metrics";
@@ -29,17 +31,36 @@ function referenceFor(metric: Metric, records: RecordMap, dates: string[]) {
 /** One-line summary under a calendar: "12 days", "avg 7.2", "total 12.4K RSD". */
 function summaryText(metric: Metric, records: RecordMap, dates: string[], today: string): string {
   const s = summarize(metric, records, dates, today);
-  if (!s.logged) return "Nothing yet";
+  if (!s.logged) return "Nothing logged yet";
   if (metric.kind === "boolean" || metric.kind === "text") return `${s.yes} ${s.yes === 1 ? "day" : "days"}`;
-  if (metric.aggregate === "sum") return `total ${formatValue(metric.format, s.total, { compact: true })}`;
-  return `avg ${formatValue(metric.format, s.average ?? 0)}`;
+  if (metric.aggregate === "sum") return `Total ${formatValue(metric.format, s.total, { compact: true })}`;
+  return `Average ${formatValue(metric.format, s.average ?? 0)}`;
 }
 
-function MetricTitle({ metric }: { metric: Metric }) {
+const slidesOf = (metrics: Metric[]) => metrics.map((m) => ({ id: m.id, label: m.label, hue: m.hue }));
+
+/**
+ * Groups as swipeable cards: one slide per metric. Every card has its group
+ * heading and stretches to its grid row, so side-by-side cards line up.
+ */
+function GroupCards({
+  metrics,
+  renderSlide,
+}: {
+  metrics: Metric[];
+  renderSlide: (metric: Metric) => ReactNode;
+}) {
   return (
-    <div className="flex min-w-0 items-center gap-1.5">
-      <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: hueVar(metric.hue) }} />
-      <span className="truncate text-subhead font-semibold">{metric.label}</span>
+    <div className="grid animate-enter gap-x-4 md:grid-cols-2">
+      {groupMetrics(metrics).map((g) => (
+        <Section key={g.group} title={g.group} className="flex flex-col">
+          <SwipeCards label={g.group} slides={slidesOf(g.metrics)}>
+            {g.metrics.map((metric) => (
+              <div key={metric.id}>{renderSlide(metric)}</div>
+            ))}
+          </SwipeCards>
+        </Section>
+      ))}
     </div>
   );
 }
@@ -49,100 +70,101 @@ function MetricTitle({ metric }: { metric: Metric }) {
 export function MonthView({ metrics, records, start, end, today }: ViewProps) {
   const dates = eachDay(start, end);
   return (
-    <div className="grid animate-enter grid-cols-2 gap-3 sm:grid-cols-3">
-      {metrics.map((metric) => (
-        <Card key={metric.id} className="p-3">
-          <div className="mb-2">
-            <MetricTitle metric={metric} />
+    <GroupCards
+      metrics={metrics}
+      renderSlide={(metric) => (
+        <>
+          <div className="mx-auto max-w-72">
+            <MonthGrid
+              metric={metric}
+              records={records}
+              start={start}
+              end={end}
+              today={today}
+              reference={referenceFor(metric, records, dates)}
+            />
           </div>
-          <MonthGrid
-            metric={metric}
-            records={records}
-            start={start}
-            end={end}
-            today={today}
-            reference={referenceFor(metric, records, dates)}
-          />
-          <p className="mt-2 truncate text-caption text-label-2">
+          <p className="mt-3 text-center text-footnote text-label-2">
             {summaryText(metric, records, dates, today)}
           </p>
-        </Card>
-      ))}
-    </div>
+        </>
+      )}
+    />
   );
 }
 
 // ─── Year: 12 rows (months) × 31 columns (days) per metric ───────────────────
 
-export function YearView({ metrics, records, start, end, today }: ViewProps) {
-  const dates = eachDay(start, end);
+function YearGrid({ metric, records, start, end, today }: ViewProps & { metric: Metric }) {
+  const reference = referenceFor(metric, records, eachDay(start, end));
   const year = Number(start.slice(0, 4));
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}-01`);
+  const rowClass = "grid items-center gap-[2px] [grid-template-columns:0.875rem_repeat(31,minmax(0,1fr))]";
 
   return (
-    <div className="animate-enter space-y-3">
-      {metrics.map((metric) => {
-        const reference = referenceFor(metric, records, dates);
-        return (
-          <Card key={metric.id} className="p-4">
-            <div className="mb-3 flex items-baseline justify-between gap-3">
-              <MetricTitle metric={metric} />
-              <span className="shrink-0 text-caption text-label-2">
-                {summaryText(metric, records, dates, today)}
-              </span>
-            </div>
-            <div className="space-y-[3px]">
-              {months.map((monthStart) => {
-                const monthDays = eachDay(monthStart, periodRange("month", monthStart).end);
-                const isFutureMonth = monthStart > today;
-                const row = (
-                  <>
-                    <span className="text-[0.5625rem] leading-none font-medium text-label-3">
-                      {formatMonthShort(monthStart).slice(0, 1)}
-                    </span>
-                    {monthDays.map((date) => {
-                      const future = date > today;
-                      const value = future ? null : valueOn(metric, records, date);
-                      return (
-                        <HeatCell
-                          key={date}
-                          state={cellState(metric, value, reference)}
-                          hue={metric.hue}
-                          isToday={date === today}
-                          future={future}
-                          className="rounded-[2px]"
-                        />
-                      );
-                    })}
-                  </>
-                );
-                const className =
-                  "grid items-center gap-[2px] [grid-template-columns:0.875rem_repeat(31,minmax(0,1fr))]";
-                return isFutureMonth ? (
-                  <div key={monthStart} className={className}>
-                    {row}
-                  </div>
-                ) : (
-                  <Link
-                    key={monthStart}
-                    href={periodHref("/calendar", "month", monthStart, today)}
-                    prefetch={false}
-                    aria-label={`${metric.label}, ${formatMonthShort(monthStart)} ${year}: open month`}
-                    className={`${className} rounded-[3px] active:bg-fill`}
-                  >
-                    {row}
-                  </Link>
-                );
-              })}
-            </div>
-          </Card>
+    <div className="space-y-[3px]">
+      {months.map((monthStart) => {
+        const cells = (
+          <>
+            <span className="text-[0.5625rem] leading-none font-medium text-label-3">
+              {formatMonthShort(monthStart).slice(0, 1)}
+            </span>
+            {eachDay(monthStart, periodRange("month", monthStart).end).map((date) => {
+              const future = date > today;
+              const value = future ? null : valueOn(metric, records, date);
+              return (
+                <HeatCell
+                  key={date}
+                  state={cellState(metric, value, reference)}
+                  hue={metric.hue}
+                  isToday={date === today}
+                  future={future}
+                  className="rounded-[2px]"
+                />
+              );
+            })}
+          </>
+        );
+        return monthStart > today ? (
+          <div key={monthStart} className={rowClass}>
+            {cells}
+          </div>
+        ) : (
+          <Link
+            key={monthStart}
+            href={periodHref("/calendar", "month", monthStart, today)}
+            prefetch={false}
+            aria-label={`${metric.label}, ${formatMonthShort(monthStart)} ${year}: open month`}
+            className={`${rowClass} rounded-[3px] active:bg-fill`}
+          >
+            {cells}
+          </Link>
         );
       })}
     </div>
   );
 }
 
+export function YearView(props: ViewProps) {
+  const dates = eachDay(props.start, props.end);
+  return (
+    <GroupCards
+      metrics={props.metrics}
+      renderSlide={(metric) => (
+        <>
+          <YearGrid {...props} metric={metric} />
+          <p className="mt-3 text-center text-footnote text-label-2">
+            {summaryText(metric, props.records, dates, props.today)}
+          </p>
+        </>
+      )}
+    />
+  );
+}
+
 // ─── Day: every metric's value for one date ──────────────────────────────────
+
+const NUTRITION_IDS = new Set(["calories", "protein", "carbs", "fat"]);
 
 export function DayValues({
   metrics,
@@ -160,36 +182,62 @@ export function DayValues({
 }) {
   const record = records.get(date);
 
+  const row = (metric: Metric) => {
+    const value = valueOn(metric, records, date);
+    return (
+      <div key={metric.id} className="flex min-h-12 items-center gap-3 px-4 py-2.5">
+        <HeatCell
+          state={cellState(metric, value, referenceFor(metric, records, monthRecordsDates))}
+          hue={metric.hue}
+          className="size-5 shrink-0"
+        />
+        <span className="min-w-0 flex-1 text-body break-words">{metric.label}</span>
+        <span className="shrink-0 text-right text-body text-label-2">{formatMetricValue(metric, value)}</span>
+      </div>
+    );
+  };
+
   return (
     <div className="animate-enter">
       {!record && (
         <p className="mb-6 px-4 text-subhead text-label-2">Nothing was logged on {formatDayMonth(date)}.</p>
       )}
-      {GROUPS.map((group) => {
-        const groupMetrics = metrics.filter((m) => m.group === group);
-        if (!groupMetrics.length) return null;
+      <div className="grid gap-x-4 md:grid-cols-2">
+      {groupMetrics(metrics).map((g) => {
+        const nutrition = g.metrics.every((m) => NUTRITION_IDS.has(m.id));
+        const calories = g.metrics.find((m) => m.id === "calories");
         return (
-          <Section key={group} title={group}>
-            <Card divided>
-              {groupMetrics.map((metric) => {
-                const value = valueOn(metric, records, date);
-                return (
-                  <div key={metric.id} className="flex min-h-12 items-center gap-3 px-4 py-2.5">
-                    <HeatCell
-                      state={cellState(metric, value, referenceFor(metric, records, monthRecordsDates))}
-                      hue={metric.hue}
-                      className="size-5 shrink-0"
-                    />
-                    <span className="min-w-0 flex-1 truncate text-body">{metric.label}</span>
-                    <span className="shrink-0 text-body text-label-2">{formatMetricValue(metric, value)}</span>
-                  </div>
-                );
-              })}
+          <Section key={g.group} title={g.group} className="flex flex-col">
+            <Card divided className="flex-1">
+              {nutrition && calories ? (
+                // Nutrition is one item: a single summary row.
+                <div className="flex min-h-12 items-center gap-3 px-4 py-2.5">
+                  <HeatCell
+                    state={cellState(
+                      calories,
+                      valueOn(calories, records, date),
+                      referenceFor(calories, records, monthRecordsDates),
+                    )}
+                    hue={calories.hue}
+                    className="size-5 shrink-0"
+                  />
+                  {/* Two lines: the summary ("2,300 kcal · P 140 · C 250 · F 70") is too long to sit beside the label. */}
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-body">Calories &amp; macros</span>
+                    <span className="block text-subhead break-words text-label-2">
+                      {(record && nutritionSummary(record)) ?? "–"}
+                    </span>
+                  </span>
+                </div>
+              ) : (
+                g.metrics.map(row)
+              )}
             </Card>
           </Section>
         );
       })}
-      <Link href={dayHref(date, today)} className={buttonClasses({ size: "lg", className: "w-full" })}>
+      </div>
+      <Link href={dayHref(date, today)} className={buttonClasses({ size: "lg", className: "w-full md:mx-auto md:flex md:max-w-page" })}>
         Edit this day
       </Link>
     </div>

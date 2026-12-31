@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
-import { Card } from "@/components/ui/Card";
 import { DataTable } from "@/components/viz/DataTable";
 import { MetricBarChart } from "@/components/viz/MetricBarChart";
 import { MonthGrid } from "@/components/viz/MonthGrid";
 import { StatRow, StatTile } from "@/components/viz/StatTile";
 import { formatDayMonth, formatWeekdayShort } from "@/lib/dates";
-import { formatMetricValue, formatValue, hueVar, intensityReference, type Metric } from "@/lib/metrics";
+import { formatMetricValue, formatParts, formatValue, intensityReference, type Metric } from "@/lib/metrics";
 import {
   chartSeries,
   metricStreaks,
@@ -20,32 +19,47 @@ export type StatsPeriod = "week" | "month" | "year";
 
 const plural = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
 
+const days = (n: number) => (n === 1 ? "day" : "days");
+
+/** Big numbers carry no unit; it goes in the caption ("kcal", "RSD · 12 Dec"). */
 function Tiles({ metric, s }: { metric: Metric; s: MetricSummary }) {
-  const fmt = (v: number) => formatValue(metric.format, v, { compact: v >= 100_000 });
+  const parts = (v: number) => formatParts(metric.format, v, { compact: v >= 100_000 });
+  const unit = metric.kind === "scale" ? "out of 10" : parts(0).unit;
 
   if (metric.kind === "boolean" || metric.kind === "text") {
-    const yesLabel = metric.kind === "text" ? "Days written" : "Yes";
     return (
       <StatRow>
-        <StatTile label={yesLabel} value={plural(s.yes, "day")} />
+        <StatTile label={metric.kind === "text" ? "Written" : "Yes"} value={s.yes} note={days(s.yes)} />
         <StatTile label="Rate" value={s.logged ? `${Math.round((s.yes / s.logged) * 100)}%` : "–"} note="of logged days" />
         <StatTile label="Logged" value={`${s.logged}/${s.elapsed}`} note="days" />
       </StatRow>
     );
   }
+
+  const average = s.average === null ? null : parts(s.average);
+  const max = s.max && parts(s.max.value);
+  const highest = (
+    <StatTile
+      label="Highest"
+      value={max ? max.value : "–"}
+      note={s.max && [max?.unit, formatDayMonth(s.max.date)].filter(Boolean).join(" · ")}
+    />
+  );
+
   if (metric.aggregate === "sum") {
+    const total = parts(s.total);
     return (
       <StatRow>
-        <StatTile label="Total" value={fmt(s.total)} />
-        <StatTile label="Daily average" value={s.average === null ? "–" : fmt(s.average)} />
-        <StatTile label="Highest" value={s.max ? fmt(s.max.value) : "–"} note={s.max && formatDayMonth(s.max.date)} />
+        <StatTile label="Total" value={total.value} note={total.unit} />
+        <StatTile label="Daily average" value={average?.value ?? "–"} note={average && unit} />
+        {highest}
       </StatRow>
     );
   }
   return (
     <StatRow>
-      <StatTile label="Average" value={s.average === null ? "–" : fmt(s.average)} />
-      <StatTile label="Highest" value={s.max ? fmt(s.max.value) : "–"} note={s.max && formatDayMonth(s.max.date)} />
+      <StatTile label="Average" value={average?.value ?? "–"} note={average && unit} />
+      {highest}
       <StatTile label="Logged" value={`${s.logged}/${s.elapsed}`} note="days" />
     </StatRow>
   );
@@ -54,7 +68,7 @@ function Tiles({ metric, s }: { metric: Metric; s: MetricSummary }) {
 function StreakLine({ label, streaks }: { label: string; streaks: Streaks }) {
   return (
     <div className="mt-4 flex items-center justify-between gap-3 rounded-control bg-fill px-3 py-2.5">
-      <span className="min-w-0 truncate text-footnote text-label-2">{label}</span>
+      <span className="min-w-0 flex-1 text-footnote break-words text-label-2">{label}</span>
       <span className="shrink-0 text-subhead">
         <span className="font-semibold">{plural(streaks.current, "day")}</span>
         <span className="text-label-2"> · best {streaks.best}</span>
@@ -63,7 +77,8 @@ function StreakLine({ label, streaks }: { label: string; streaks: Streaks }) {
   );
 }
 
-export function MetricStatCard({
+/** One metric's stats, shown as a slide inside its group's swipeable card. */
+export function MetricStatSlide({
   metric,
   records,
   period,
@@ -102,26 +117,23 @@ export function MetricStatCard({
     }));
 
   return (
-    <Card className="p-4">
-      <div className="mb-3 flex items-center gap-2">
-        <span aria-hidden className="size-2.5 rounded-full" style={{ background: hueVar(metric.hue) }} />
-        <h3 className="text-headline">{metric.label}</h3>
-      </div>
-
+    <>
       <Tiles metric={metric} s={s} />
 
       <div className="mt-4">
         {countable && period !== "year" ? (
           // Yes/no per day reads best as squares, not bars.
-          <MonthGrid
-            metric={metric}
-            records={records}
-            start={start}
-            end={end}
-            today={today}
-            reference={intensityReference(metric, [])}
-            showWeekdays
-          />
+          <div className="mx-auto max-w-72">
+            <MonthGrid
+              metric={metric}
+              records={records}
+              start={start}
+              end={end}
+              today={today}
+              reference={intensityReference(metric, [])}
+              showWeekdays
+            />
+          </div>
         ) : (
           <MetricBarChart
             points={points}
@@ -139,6 +151,6 @@ export function MetricStatCard({
       {metric.streak && streaks && <StreakLine label={metric.streak.label} streaks={streaks} />}
       {extra && <div className="mt-5">{extra}</div>}
       <DataTable caption={`${metric.label} values`} rows={tableRows} />
-    </Card>
+    </>
   );
 }

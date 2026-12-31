@@ -99,6 +99,24 @@ export function toExpenseInputs(items: ExpenseDraft[]): ExpenseInput[] {
     }));
 }
 
+const nutritionNumber = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+
+/** "2,300 kcal · P 140 · C 250 · F 70" with only the filled parts, or null when none are. */
+export function nutritionSummary(n: {
+  calories: number | null;
+  proteinG: number | null;
+  carbsG: number | null;
+  fatG: number | null;
+}): string | null {
+  const parts = [
+    n.calories !== null && `${nutritionNumber.format(n.calories)} kcal`,
+    n.proteinG !== null && `P ${nutritionNumber.format(n.proteinG)}`,
+    n.carbsG !== null && `C ${nutritionNumber.format(n.carbsG)}`,
+    n.fatG !== null && `F ${nutritionNumber.format(n.fatG)}`,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
 const rsd = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 export function formatRsd(amount: number): string {
   return `${rsd.format(amount)} RSD`;

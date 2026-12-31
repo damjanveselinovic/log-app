@@ -14,7 +14,7 @@ export function Chip({
       type="button"
       aria-pressed={selected}
       className={cx(
-        "h-9 max-w-full truncate rounded-full px-4 text-subhead font-medium transition duration-200 ease-apple active:scale-95",
+        "min-h-9 max-w-full rounded-full px-4 py-1.5 text-subhead break-words font-medium transition duration-200 ease-apple active:scale-95",
         selected ? "bg-accent text-accent-contrast" : "bg-fill text-label",
         className,
       )}

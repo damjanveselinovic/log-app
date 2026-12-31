@@ -25,8 +25,8 @@ export function DayHeader({
 
   return (
     <header className="mb-6 animate-fade pt-3">
-      <div className="flex h-5 items-center justify-between gap-3">
-        <p className="truncate text-footnote font-semibold tracking-wide text-label-2 uppercase">
+      <div className="flex min-h-5 items-center justify-between gap-3">
+        <p className="min-w-0 text-footnote font-semibold tracking-wide break-words text-label-2 uppercase">
           {formatLongDate(date, today)}
         </p>
         <SaveIndicator {...save} />
@@ -35,7 +35,7 @@ export function DayHeader({
       <div className="flex items-center justify-between gap-3">
         {/* Tapping the title opens the native date picker. */}
         <div className="relative min-w-0">
-          <h1 className="truncate text-large-title font-bold">{formatDayTitle(date, today)}</h1>
+          <h1 className="text-large-title font-bold break-words">{formatDayTitle(date, today)}</h1>
           <input
             type="date"
             aria-label="Pick a date"

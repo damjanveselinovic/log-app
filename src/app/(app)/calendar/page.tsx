@@ -19,7 +19,7 @@ type View = (typeof VIEWS)[number]["value"];
 
 export default function CalendarPage({ searchParams }: PageProps<"/calendar">) {
   return (
-    <Page>
+    <Page wide>
       <PageHeader title="Calendar" />
       <Suspense fallback={<GridSkeleton />}>
         <CalendarContent searchParams={searchParams} />

@@ -25,8 +25,8 @@ export function FieldRow({
       className={cx("flex min-h-13 items-center gap-3 px-4 py-2", className)}
     >
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-body">{label}</span>
-        {detail && <span className="block truncate text-footnote text-label-2">{detail}</span>}
+        <span className="block text-body break-words">{label}</span>
+        {detail && <span className="block text-footnote break-words text-label-2">{detail}</span>}
       </span>
       {children}
     </Tag>

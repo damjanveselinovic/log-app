@@ -232,27 +232,49 @@ export function getMetrics(): Metric[] {
   return BUILT_IN_METRICS;
 }
 
+/** Metrics grouped for display (one swipeable card per group), in GROUPS order. */
+export function groupMetrics(metrics: Metric[]): { group: string; metrics: Metric[] }[] {
+  const order = [...GROUPS, ...new Set(metrics.map((m) => m.group))].filter((g, i, all) => all.indexOf(g) === i);
+  return order
+    .map((group) => ({ group, metrics: metrics.filter((m) => m.group === group) }))
+    .filter((g) => g.metrics.length > 0);
+}
+
 // ─── Formatting ──────────────────────────────────────────────────────────────
 
 const intFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const decimalFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 const compactFormat = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
-export function formatValue(format: ValueFormat, value: number, { compact = false } = {}): string {
+/**
+ * A value split into number and unit, for big-number tiles that show the unit
+ * in the caption: { value: "2,300", unit: "kcal" }. Durations keep their h/m inline.
+ */
+export function formatParts(
+  format: ValueFormat,
+  value: number,
+  { compact = false } = {},
+): { value: string; unit?: string } {
+  const whole = () => (compact ? compactFormat.format(value) : intFormat.format(Math.round(value)));
   switch (format.style) {
     case "rsd":
-      return `${compact ? compactFormat.format(value) : intFormat.format(Math.round(value))} RSD`;
+      return { value: whole(), unit: "RSD" };
     case "duration": {
       const total = Math.round(value);
       const h = Math.floor(total / 60);
       const m = total % 60;
-      return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+      return { value: h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m` };
     }
     case "decimal":
-      return `${decimalFormat.format(value)}${format.unit ? ` ${format.unit}` : ""}`;
+      return { value: decimalFormat.format(value), unit: format.unit };
     case "int":
-      return `${compact ? compactFormat.format(value) : intFormat.format(Math.round(value))}${format.unit ? ` ${format.unit}` : ""}`;
+      return { value: whole(), unit: format.unit };
   }
+}
+
+export function formatValue(format: ValueFormat, value: number, options: { compact?: boolean } = {}): string {
+  const { value: number, unit } = formatParts(format, value, options);
+  return unit ? `${number} ${unit}` : number;
 }
 
 /** A day's value as text: "Yes", "No", "7", "2 cups", "Written", "–". */

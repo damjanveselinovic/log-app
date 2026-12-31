@@ -35,7 +35,8 @@ export function PeriodControls<V extends string>({
   const router = useRouter();
 
   return (
-    <div className="mb-6 space-y-3 animate-fade">
+    // Kept at phone width on wide pages: a segmented control stretched to 64rem reads poorly.
+    <div className="mb-6 max-w-page space-y-3 animate-fade">
       <SegmentedControl
         label="View"
         segments={views}
@@ -46,8 +47,8 @@ export function PeriodControls<V extends string>({
         <Link href={prevHref} scroll={false} aria-label="Previous" className={navButton}>
           <ChevronLeftIcon size={20} />
         </Link>
-        <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
-          <span className="truncate text-headline">{label}</span>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-x-2 gap-y-1">
+          <span className="text-center text-headline">{label}</span>
           {currentHref && (
             <Link
               href={currentHref}

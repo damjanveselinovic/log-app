@@ -92,6 +92,7 @@
 :root {
   --page-gutter: 1.25rem;
   --page-max-width: 36rem;
+  --page-wide-max-width: 64rem; /* Calendar & Stats on laptop: two card columns */
   --nav-height: 3.5rem;
   --tap-min: 2.75rem; /* 44pt, HIG minimum touch target */
 }
@@ -165,6 +166,7 @@
   --spacing-tap: var(--tap-min);
   --spacing-nav: var(--nav-height);
   --container-page: var(--page-max-width);
+  --container-page-wide: var(--page-wide-max-width);
 }
 
 @theme {

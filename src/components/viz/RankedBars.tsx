@@ -22,7 +22,7 @@ export function RankedBars({
         {rows.map((row) => (
           <li key={row.label}>
             <div className="mb-1 flex items-baseline justify-between gap-3 text-subhead">
-              <span className="truncate">{row.label}</span>
+              <span className="min-w-0 break-words">{row.label}</span>
               <span className="shrink-0 text-label-2 tabular-nums">{format(row.value)}</span>
             </div>
             <div className="h-1.5 rounded-full bg-fill">
