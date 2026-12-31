@@ -1,0 +1,243 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { PhotoViewer } from "@/components/photos/PhotoViewer";
+import { buttonClasses } from "@/components/ui/Button";
+import { PlusIcon, XIcon } from "@/components/ui/icons";
+import { preparePhoto } from "@/lib/client/compress-image";
+import { formatDayMonth } from "@/lib/dates";
+import { PHOTOS_PER_DAY, photoUrl, type DayPhoto } from "@/lib/photos";
+
+/** A photo picked on this device that isn't saved yet. */
+type Upload = {
+  key: number;
+  photo: Blob;
+  thumb: Blob;
+  preview: string;
+  state: "uploading" | "error";
+  message?: string;
+};
+
+let nextKey = 1;
+
+/**
+ * The day's photos. Each picked photo is prepared on the device (compressed
+ * JPEG + square thumbnail) and uploaded right away, one at a time. A failed
+ * upload stays in the grid, from memory, with Retry and Discard.
+ */
+export function PhotosField({ date, initialPhotos }: { date: string; initialPhotos: DayPhoto[] }) {
+  const [photos, setPhotos] = useState(initialPhotos);
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  const [preparing, setPreparing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<number | null>(null);
+  const [removing, setRemoving] = useState<number | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Free preview memory when leaving the page.
+  const live = useRef(uploads);
+  useEffect(() => {
+    live.current = uploads;
+  }, [uploads]);
+  useEffect(() => () => live.current.forEach((u) => URL.revokeObjectURL(u.preview)), []);
+
+  const room = PHOTOS_PER_DAY - photos.length - uploads.length;
+  const patchUpload = (key: number, patch: Partial<Upload> | null) =>
+    setUploads((list) =>
+      patch === null ? list.filter((u) => u.key !== key) : list.map((u) => (u.key === key ? { ...u, ...patch } : u)),
+    );
+
+  const send = async (upload: Upload) => {
+    patchUpload(upload.key, { state: "uploading", message: undefined });
+    try {
+      const form = new FormData();
+      form.set("date", date);
+      form.set("photo", upload.photo, "photo.jpg");
+      form.set("thumb", upload.thumb, "thumb.jpg");
+      const res = await fetch("/api/photos", { method: "POST", body: form });
+      const body = (await res.json().catch(() => ({}))) as { photo?: DayPhoto; error?: string };
+      if (!res.ok || !body.photo) throw new Error(body.error ?? "The photo wasn't saved.");
+      setPhotos((list) => [...list, body.photo as DayPhoto]);
+      URL.revokeObjectURL(upload.preview);
+      patchUpload(upload.key, null);
+    } catch (err) {
+      const offline = typeof navigator !== "undefined" && !navigator.onLine;
+      patchUpload(upload.key, {
+        state: "error",
+        message: offline
+          ? "You're offline."
+          : err instanceof Error && err.message !== "Failed to fetch"
+            ? err.message
+            : "Couldn't reach the server.",
+      });
+    }
+  };
+
+  const choose = async (files: File[]) => {
+    setError(null);
+    const picked = files.slice(0, Math.max(0, room));
+    if (files.length > picked.length) {
+      setError(`A day can hold up to ${PHOTOS_PER_DAY} photos, so ${files.length - picked.length} weren't added.`);
+    }
+    setPreparing(true);
+    // Prepare and upload in order, one at a time (phones have little memory to spare).
+    for (const file of picked) {
+      let prepared: { photo: Blob; thumb: Blob };
+      try {
+        prepared = await preparePhoto(file);
+      } catch {
+        setError("Couldn't read one of those images. Try a different photo.");
+        continue;
+      }
+      const upload: Upload = {
+        key: nextKey++,
+        ...prepared,
+        preview: URL.createObjectURL(prepared.thumb),
+        state: "uploading",
+      };
+      setUploads((list) => [...list, upload]);
+      await send(upload);
+    }
+    setPreparing(false);
+  };
+
+  const remove = async (photo: DayPhoto) => {
+    if (!window.confirm("Remove this photo?")) return;
+    setError(null);
+    setRemoving(photo.id);
+    try {
+      const res = await fetch(`/api/photos/${photo.id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      setPhotos((list) => list.filter((p) => p.id !== photo.id));
+    } catch {
+      setError("Couldn't remove the photo. Check your connection.");
+    } finally {
+      setRemoving(null);
+    }
+  };
+
+  const discard = (upload: Upload) => {
+    URL.revokeObjectURL(upload.preview);
+    patchUpload(upload.key, null);
+  };
+
+  const tile = "relative aspect-square overflow-hidden rounded-[0.625rem] bg-fill";
+  const cornerButton =
+    "absolute top-0 right-0 flex size-11 items-start justify-end p-1.5 transition active:scale-90";
+  const cornerDot = "flex size-6 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm";
+
+  return (
+    <div className="space-y-3 px-4 py-3">
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        onChange={(e) => {
+          void choose([...(e.target.files ?? [])]);
+          e.target.value = ""; // allow picking the same files again
+        }}
+      />
+
+      {(photos.length > 0 || uploads.length > 0) && (
+        <ul className="grid grid-cols-3 gap-1.5">
+          {photos.map((photo, i) => (
+            <li key={photo.id} className={tile}>
+              <button
+                type="button"
+                onClick={() => setViewing(i)}
+                aria-label={`Open photo ${i + 1} of ${photos.length}`}
+                className="block size-full"
+              >
+                {/* Authenticated, never-changing URL: no next/image optimizer. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={photoUrl(photo, "thumb")}
+                  alt=""
+                  className={`size-full object-cover transition-opacity ${removing === photo.id ? "opacity-40" : ""}`}
+                />
+              </button>
+              <button
+                type="button"
+                aria-label={`Remove photo ${i + 1}`}
+                disabled={removing !== null}
+                onClick={() => void remove(photo)}
+                className={cornerButton}
+              >
+                <span className={cornerDot}>
+                  <XIcon size={13} strokeWidth={2.6} />
+                </span>
+              </button>
+            </li>
+          ))}
+          {uploads.map((upload) => (
+            <li key={upload.key} className={tile}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={upload.preview} alt="" className="size-full object-cover opacity-60" />
+              {upload.state === "uploading" ? (
+                <span role="status" className="absolute inset-0 flex items-center justify-center">
+                  <span className="size-6 animate-spin rounded-full border-[2.5px] border-white/40 border-t-white" />
+                  <span className="sr-only">Uploading…</span>
+                </span>
+              ) : (
+                <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/45 p-1 text-center">
+                  <button
+                    type="button"
+                    onClick={() => void send(upload)}
+                    className="min-h-9 rounded-full bg-white px-3 text-footnote font-semibold text-black active:scale-95"
+                  >
+                    Retry
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => discard(upload)}
+                    className="min-h-8 px-2 text-caption font-medium text-white active:opacity-60"
+                  >
+                    Discard
+                  </button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {room > 0 && (
+          <button
+            type="button"
+            disabled={preparing}
+            onClick={() => inputRef.current?.click()}
+            className={buttonClasses({ variant: "secondary", size: "sm" })}
+          >
+            <PlusIcon size={16} />
+            {photos.length + uploads.length > 0 ? "Add more" : "Add photos"}
+          </button>
+        )}
+        {photos.length + uploads.length > 0 && (
+          <span className="text-footnote text-label-2 tabular-nums">
+            {photos.length + uploads.length} of {PHOTOS_PER_DAY}
+          </span>
+        )}
+      </div>
+
+      {(error || uploads.some((u) => u.state === "error")) && (
+        <p role="alert" className="text-footnote text-danger">
+          {error ?? `${uploads.find((u) => u.state === "error")?.message} The photo is kept here until you retry.`}
+        </p>
+      )}
+
+      {viewing !== null && (
+        <PhotoViewer
+          photos={photos}
+          start={viewing}
+          label={`Photos from ${formatDayMonth(date)}`}
+          onClose={() => setViewing(null)}
+        />
+      )}
+    </div>
+  );
+}

@@ -49,7 +49,10 @@ export type DayRecord = {
   steps: number | null;
   screenTimeMinutes: number | null;
   peopleCount: number;
+  /** Memory text written or at least one photo. */
   hasMemory: boolean;
+  memoryWritten: boolean;
+  photoCount: number;
   /**
    * Custom tracker values by tracker id: yes/no, a number, the count of options
    * picked (multiple choice) or true for written text. Missing = not filled in.

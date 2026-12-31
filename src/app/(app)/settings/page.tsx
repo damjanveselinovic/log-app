@@ -78,7 +78,7 @@ export default function SettingsPage() {
         </Card>
       </Section>
 
-      <Section title="Your data" footer="Everything you've logged. Photos aren't included in the files.">
+      <Section title="Your data" footer="Everything you've logged. Photo files aren't included; each day lists its photos.">
         <Card divided>
           <LinkRow href="/api/export/json" label="Export as JSON" detail="Complete, for backups" download />
           <LinkRow href="/api/export/csv" label="Export as CSV" detail="One row per day, for spreadsheets" download />

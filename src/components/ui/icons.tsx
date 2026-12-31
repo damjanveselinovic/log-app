@@ -47,6 +47,16 @@ export function StatsIcon(props: IconProps) {
   );
 }
 
+export function AwardIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M8.5 3.5h7l-1.6 5.2M8.5 3.5l1.6 5.2" />
+      <circle cx="12" cy="14.5" r="6" />
+      <path d="M12 11.6l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2-1.45-1.4 2-.3z" strokeWidth={1.4} />
+    </Icon>
+  );
+}
+
 export function SettingsIcon(props: IconProps) {
   return (
     <Icon {...props}>

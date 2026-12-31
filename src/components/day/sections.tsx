@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 import { Card, Section } from "@/components/ui/Card";
-import { YesNo } from "@/components/ui/YesNo";
 import { FieldRow, Unit } from "@/components/ui/FieldRow";
 import { ChevronRightIcon } from "@/components/ui/icons";
 import { NumberInput } from "@/components/ui/NumberInput";
 import { ScalePicker } from "@/components/ui/ScalePicker";
 import { Stepper } from "@/components/ui/Stepper";
+import { YesNo } from "@/components/ui/YesNo";
 import { cx } from "@/lib/cx";
 import { formatTime } from "@/lib/dates";
+import type { DayPhoto } from "@/lib/photos";
 import { Chip } from "@/components/ui/Chip";
 import { DecimalInput } from "@/components/ui/DecimalInput";
 import {
@@ -22,7 +23,7 @@ import {
   type TrackerValue,
 } from "@/lib/day";
 import { DEBOUNCE, type DayStore } from "./day-store";
-import { PhotoField } from "./PhotoField";
+import { PhotosField } from "./PhotosField";
 
 type SectionProps = { fields: DayFields; store: DayStore };
 
@@ -364,8 +365,8 @@ export function MemorySection({
   fields,
   store,
   date,
-  photo,
-}: SectionProps & { date: string; photo: string | null }) {
+  photos,
+}: SectionProps & { date: string; photos: DayPhoto[] }) {
   return (
     <Section title="Memory">
       <Card divided>
@@ -379,7 +380,7 @@ export function MemorySection({
           }
           className="block min-h-28 w-full resize-none bg-transparent px-4 py-3 text-body text-label outline-none [field-sizing:content] placeholder:text-label-3"
         />
-        <PhotoField date={date} initialPhoto={photo} />
+        <PhotosField date={date} initialPhotos={photos} />
       </Card>
     </Section>
   );

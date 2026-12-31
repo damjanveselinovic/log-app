@@ -1,9 +1,10 @@
 import "server-only";
 import { and, asc, count, desc, eq, gte, lte, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
-import { dayPeople, days, expenseCategories, expenses, people, trackerOptions, trackerValues } from "@/db/schema";
+import { dayPeople, dayPhotos, days, expenseCategories, expenses, people, trackerOptions, trackerValues } from "@/db/schema";
 import { requireAuth } from "@/lib/auth/server";
 import type { DayRecord, MetricValue } from "@/lib/metrics";
+import type { DayPhoto } from "@/lib/photos";
 
 const recordColumns = {
   date: days.date,
@@ -19,8 +20,11 @@ const recordColumns = {
   chilledAtHome: days.chilledAtHome,
   steps: days.steps,
   screenTimeMinutes: days.screenTimeMinutes,
-  peopleCount: sql<number>`(select count(*)::int from ${dayPeople} where ${dayPeople.dayId} = ${days.id})`,
-  hasMemory: sql<boolean>`(coalesce(length(trim(${days.memoryText})), 0) > 0 or ${days.photoKey} is not null)`,
+  // Written out with table names: Drizzle prints columns unqualified in single-table selects,
+  // and an unqualified "id" inside these subqueries would bind to the inner table.
+  peopleCount: sql<number>`(select count(*)::int from day_people dp where dp.day_id = "days"."id")`,
+  memoryWritten: sql<boolean>`(coalesce(length(trim(${days.memoryText})), 0) > 0)`,
+  photoCount: sql<number>`(select count(*)::int from day_photos ph where ph.day_id = "days"."id")`,
 };
 
 function inRange(start?: string, end?: string): SQL | undefined {
@@ -65,7 +69,11 @@ export async function getDayRecords(start?: string, end?: string): Promise<DayRe
     record[String(v.trackerId)] = value;
     byDate.set(v.date, record);
   }
-  return rows.map((r) => ({ ...r, trackers: byDate.get(r.date) ?? {} }));
+  return rows.map((r) => ({
+    ...r,
+    hasMemory: r.memoryWritten || r.photoCount > 0,
+    trackers: byDate.get(r.date) ?? {},
+  }));
 }
 
 /** How often each option of a multiple-choice tracker was picked in a range, most first. */
@@ -115,4 +123,16 @@ export async function getTopPeople(start: string, end: string, limit = 5): Promi
     .orderBy(desc(daysSeen), asc(people.name))
     .limit(limit);
   return rows.map((r) => ({ label: r.name, value: Number(r.days) }));
+}
+
+/** The first photo of each day in a range (for Year in Pixels), by date. */
+export async function getPhotoCovers(start: string, end: string): Promise<Record<string, DayPhoto>> {
+  await requireAuth();
+  const rows = await getDb()
+    .selectDistinctOn([days.date], { date: days.date, id: dayPhotos.id, thumbKey: dayPhotos.thumbKey })
+    .from(dayPhotos)
+    .innerJoin(days, eq(days.id, dayPhotos.dayId))
+    .where(inRange(start, end))
+    .orderBy(days.date, asc(dayPhotos.createdAt), asc(dayPhotos.id));
+  return Object.fromEntries(rows.map((r) => [r.date, { id: r.id, thumb: r.thumbKey !== null }]));
 }

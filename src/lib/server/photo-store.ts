@@ -31,9 +31,9 @@ function netlifyStore(): Store | null {
 
 const LOCAL_DIR = path.join(process.cwd(), ".data", "photos");
 
-/** Keys are "<yyyy-mm-dd>/<id>.jpg" (built by the server); anything else is refused. */
+/** Keys are "<yyyy-mm-dd>/<id>.jpg" or "<id>.t.jpg" (built by the server); anything else is refused. */
 function localPath(key: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}\/[a-z0-9]+\.jpg$/.test(key)) throw new Error("Invalid photo key");
+  if (!/^\d{4}-\d{2}-\d{2}\/[a-z0-9]+(\.t)?\.jpg$/.test(key)) throw new Error("Invalid photo key");
   return path.join(LOCAL_DIR, ...key.split("/"));
 }
 

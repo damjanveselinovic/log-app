@@ -1,6 +1,8 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { InsightsCard } from "@/components/stats/InsightsCard";
 import { MetricStatSlide } from "@/components/stats/MetricStatSlide";
+import { WeeklyRecap } from "@/components/stats/WeeklyRecap";
 import { Card, Section } from "@/components/ui/Card";
 import { SwipeCards } from "@/components/ui/SwipeCards";
 import { Page, PageHeader } from "@/components/ui/Page";
@@ -10,7 +12,8 @@ import { StatRow, StatTile } from "@/components/viz/StatTile";
 import { getAppSettings } from "@/lib/data/app-settings";
 import { getDayRecords, getOptionCounts, getSpendingByCategory, getTopPeople } from "@/lib/data/records";
 import { getTrackers } from "@/lib/data/trackers";
-import { eachDay, logicalDate, periodLabel, periodRange, shiftPeriod } from "@/lib/dates";
+import { addDays, eachDay, logicalDate, periodLabel, periodRange, shiftPeriod } from "@/lib/dates";
+import { computeInsights, weekStats } from "@/lib/insights";
 import { formatValue, getMetrics, groupMetrics } from "@/lib/metrics";
 import { parseAnchor, parsePeriod, periodHref } from "@/lib/period-params";
 import { computeStreaks, isLogged, summarize, toRecordMap } from "@/lib/stats";
@@ -45,12 +48,18 @@ async function StatsContent({ searchParams }: { searchParams: PageProps<"/stats"
   const next = shiftPeriod(view, anchor, 1);
 
   // All-time records for streaks (a few hundred rows a year), plus the period's breakdowns.
-  const [allRecords, spending, topPeople, trackers, settings] = await Promise.all([
+  // The recap covers the last full week (Monday–Sunday) and the week before it.
+  const lastWeek = addDays(periodRange("week", today).start, -7);
+  const weekBefore = addDays(lastWeek, -7);
+
+  const [allRecords, spending, topPeople, trackers, settings, [lastTop], [beforeTop]] = await Promise.all([
     getDayRecords(),
     getSpendingByCategory(start, end),
     getTopPeople(start, end),
     getTrackers(),
     getAppSettings(),
+    getTopPeople(lastWeek, addDays(lastWeek, 6), 1),
+    getTopPeople(weekBefore, addDays(weekBefore, 6), 1),
   ]);
   const records = toRecordMap(allRecords);
   const firstDate = allRecords[0]?.date ?? null;
@@ -86,9 +95,23 @@ async function StatsContent({ searchParams }: { searchParams: PageProps<"/stats"
     moneyTotal > itemized ? [...spending, { label: "Not split into items", value: moneyTotal - itemized }] : spending;
 
   const switchAnchor = isCurrent ? today : anchor;
+  const yearAgo = addDays(today, -365);
+  const insights = computeInsights(
+    allRecords.filter((r) => r.date > yearAgo),
+    settings.goals,
+  );
 
   return (
     <>
+      <div className="grid gap-x-4 md:grid-cols-2">
+        <WeeklyRecap
+          week={weekStats(allRecords, lastWeek, lastTop)}
+          previous={weekStats(allRecords, weekBefore, beforeTop)}
+          today={today}
+        />
+        <InsightsCard insights={insights} />
+      </div>
+
       <PeriodControls
         views={[...VIEWS]}
         view={view}

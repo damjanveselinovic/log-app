@@ -47,6 +47,11 @@
   --hue-green: #0aac23;
   --hue-violet: #9887ef;
   --hue-red: #eb6263;
+
+  /* Locked achievement badges */
+  --badge-locked-1: #3a3a3c;
+  --badge-locked-2: #2c2c2e;
+  --badge-locked-ink: rgb(235 235 245 / 0.32);
 }
 
 [data-theme="light"] {
@@ -86,6 +91,10 @@
   --hue-green: #008a17;
   --hue-violet: #6a4ce2;
   --hue-red: #ec4647;
+
+  --badge-locked-1: #e5e5ea;
+  --badge-locked-2: #d1d1d6;
+  --badge-locked-ink: rgb(60 60 67 / 0.38);
 }
 
 /* Layout values that don't change with the theme. */
@@ -245,6 +254,23 @@
       opacity: 1;
       transform: none;
       filter: none;
+    }
+  }
+
+  /* A medal flipping into view (achievement detail) */
+  --animate-medal: medal 0.9s var(--ease-spring) both;
+
+  @keyframes medal {
+    0% {
+      opacity: 0;
+      transform: perspective(600px) rotateY(-200deg) scale(0.6);
+    }
+    60% {
+      opacity: 1;
+      transform: perspective(600px) rotateY(18deg) scale(1.04);
+    }
+    100% {
+      transform: perspective(600px) rotateY(0) scale(1);
     }
   }
 

@@ -66,8 +66,6 @@ export const days = pgTable(
     syncedAt: timestamp({ withTimezone: true }),
 
     memoryText: text(),
-    /** Netlify Blobs key of the day's photo. */
-    photoKey: text(),
 
     ...timestamps,
   },
@@ -83,6 +81,26 @@ export const days = pgTable(
     check("days_steps_nonneg", sql`${t.steps} >= 0`),
     check("days_screen_time_range", sql`${t.screenTimeMinutes} between 0 and 1440`),
   ],
+);
+
+/**
+ * Photos of a day (several per day). Bytes live in the photo store under `key`
+ * (the full JPEG, ≤1600 px) and `thumbKey` (a small square JPEG for grids; NULL
+ * for photos uploaded before thumbnails existed). Rows are never edited, so the
+ * id is also a safe cache key.
+ */
+export const dayPhotos = pgTable(
+  "day_photos",
+  {
+    id: serial().primaryKey(),
+    dayId: integer()
+      .notNull()
+      .references(() => days.id, { onDelete: "cascade" }),
+    key: text().notNull().unique(),
+    thumbKey: text(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index("day_photos_day_idx").on(t.dayId)],
 );
 
 // ─── Social ──────────────────────────────────────────────────────────────────
@@ -277,10 +295,15 @@ export const rateLimits = pgTable("rate_limits", {
 // ─── Relations (for db.query.* with `with`) ──────────────────────────────────
 
 export const daysRelations = relations(days, ({ many }) => ({
+  photos: many(dayPhotos),
   people: many(dayPeople),
   expenses: many(expenses),
   workoutExercises: many(workoutExercises),
   trackerValues: many(trackerValues),
+}));
+
+export const dayPhotosRelations = relations(dayPhotos, ({ one }) => ({
+  day: one(days, { fields: [dayPhotos.dayId], references: [days.id] }),
 }));
 
 export const peopleRelations = relations(people, ({ many }) => ({

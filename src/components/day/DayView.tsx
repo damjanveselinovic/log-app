@@ -1,11 +1,12 @@
 import { Suspense } from "react";
 import { avatarDataUri } from "@/lib/avatar";
 import { getAppSettings } from "@/lib/data/app-settings";
-import { getDayEditorData } from "@/lib/data/day";
+import { getDayEditorData, getOnThisDay } from "@/lib/data/day";
 import { getFunFacts } from "@/lib/server/fun-facts";
 import { AVATAR_BACKGROUNDS } from "@/lib/settings";
 import { DayEditor } from "./DayEditor";
 import { FunFactCard } from "./FunFactCard";
+import { OnThisDayCard } from "./OnThisDayCard";
 
 /** Loads one day and renders its editor. Used by "/" (today) and "/day/[date]". */
 export async function DayView({ date, today }: { date: string; today: string }) {
@@ -15,12 +16,19 @@ export async function DayView({ date, today }: { date: string; today: string }) 
   return (
     <>
       <DayEditor key={date} date={date} today={today} data={data} goals={settings.goals} avatar={avatar} />
-      {/* Streams in after the form; renders nothing if Wikipedia can't be reached. */}
+      {/* Both stream in after the form and render nothing when empty or unavailable. */}
+      <Suspense fallback={null}>
+        <OnThisDay date={date} today={today} />
+      </Suspense>
       <Suspense fallback={null}>
         <FunFact date={date} />
       </Suspense>
     </>
   );
+}
+
+async function OnThisDay({ date, today }: { date: string; today: string }) {
+  return <OnThisDayCard memories={await getOnThisDay(date)} today={today} />;
 }
 
 async function FunFact({ date }: { date: string }) {

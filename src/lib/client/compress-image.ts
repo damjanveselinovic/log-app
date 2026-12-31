@@ -1,26 +1,49 @@
-import { PHOTO_MAX_SIDE, PHOTO_QUALITY } from "@/lib/photos";
+import { PHOTO_MAX_SIDE, PHOTO_QUALITY, THUMB_QUALITY, THUMB_SIDE } from "@/lib/photos";
 
 /**
- * Shrinks a photo on the device before upload: longest side ≤ PHOTO_MAX_SIDE,
- * re-encoded as JPEG. Re-encoding also drops EXIF metadata such as GPS location.
- * Orientation is applied first, so the result is upright.
+ * Prepares a photo on the device before upload:
+ * - `photo`: longest side ≤ PHOTO_MAX_SIDE, re-encoded as JPEG
+ * - `thumb`: a centered THUMB_SIDE square for grids (Year in Pixels, lists)
+ * Re-encoding also drops EXIF metadata such as GPS location. Orientation is
+ * applied first, so both are upright.
  */
-export async function compressImage(file: Blob): Promise<Blob> {
+export async function preparePhoto(file: Blob): Promise<{ photo: Blob; thumb: Blob }> {
   const source = await decode(file);
-  const width = "naturalWidth" in source ? source.naturalWidth : source.width;
-  const height = "naturalHeight" in source ? source.naturalHeight : source.height;
-  if (!width || !height) throw new Error("Empty image");
+  try {
+    const width = "naturalWidth" in source ? source.naturalWidth : source.width;
+    const height = "naturalHeight" in source ? source.naturalHeight : source.height;
+    if (!width || !height) throw new Error("Empty image");
 
-  const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(width, height));
+    const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(width, height));
+    const photo = await encode(Math.round(width * scale), Math.round(height * scale), PHOTO_QUALITY, (ctx, w, h) =>
+      ctx.drawImage(source, 0, 0, w, h),
+    );
+
+    const side = Math.min(width, height);
+    const thumbSide = Math.min(THUMB_SIDE, side);
+    const thumb = await encode(thumbSide, thumbSide, THUMB_QUALITY, (ctx, w, h) =>
+      ctx.drawImage(source, (width - side) / 2, (height - side) / 2, side, side, 0, 0, w, h),
+    );
+    return { photo, thumb };
+  } finally {
+    if ("close" in source) source.close();
+  }
+}
+
+async function encode(
+  width: number,
+  height: number,
+  quality: number,
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+): Promise<Blob> {
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(width * scale);
-  canvas.height = Math.round(height * scale);
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas unavailable");
-  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-  if ("close" in source) source.close();
-
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", PHOTO_QUALITY));
+  ctx.imageSmoothingQuality = "high";
+  draw(ctx, width, height);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
   if (!blob) throw new Error("Couldn't encode the photo");
   return blob;
 }

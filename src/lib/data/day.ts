@@ -1,8 +1,9 @@
 import "server-only";
-import { asc, count, desc, eq, inArray, lt } from "drizzle-orm";
+import { asc, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   dayPeople,
+  dayPhotos,
   days,
   exercises,
   expenseCategories,
@@ -24,7 +25,7 @@ import {
   type TrackerDef,
   type TrackerValue,
 } from "@/lib/day";
-import { photoVersion } from "@/lib/photos";
+import type { DayPhoto } from "@/lib/photos";
 
 export type DayEditorData = {
   draft: DayDraft;
@@ -32,8 +33,8 @@ export type DayEditorData = {
   categories: CategoryOption[];
   exercises: ExerciseOption[];
   trackers: TrackerDef[];
-  /** Changes whenever the photo is replaced (cache-busting part of its URL), or null. */
-  photo: string | null;
+  /** The day's photos, oldest first. */
+  photos: DayPhoto[];
   syncedAt: string | null;
 };
 
@@ -110,6 +111,7 @@ export async function getDayEditorData(date: string): Promise<DayEditorData> {
           with: { sets: { orderBy: [asc(workoutSets.sortOrder), asc(workoutSets.id)] } },
         },
         trackerValues: true,
+        photos: { columns: { id: true, thumbKey: true }, orderBy: [asc(dayPhotos.createdAt), asc(dayPhotos.id)] },
       },
     }),
     // Most-seen people first, so the usual suspects are one tap away.
@@ -179,17 +181,59 @@ export async function getDayEditorData(date: string): Promise<DayEditorData> {
     categories: categoryRows,
     exercises: exerciseOptions,
     trackers: trackerDefs,
-    photo: day?.photoKey ? photoVersion(day.photoKey) : null,
+    photos: day?.photos.map((p) => ({ id: p.id, thumb: p.thumbKey !== null })) ?? [],
     syncedAt: day?.syncedAt?.toISOString() ?? null,
   };
 }
 
-/** Memory text and photo of one day, for the calendar's day view. */
-export async function getDayMemory(date: string): Promise<{ text: string | null; photo: string | null }> {
+/** Memory text and photos of one day, for the calendar's day view. */
+export async function getDayMemory(date: string): Promise<{ text: string | null; photos: DayPhoto[] }> {
   await requireAuth();
-  const [row] = await getDb()
-    .select({ text: days.memoryText, photoKey: days.photoKey })
-    .from(days)
-    .where(eq(days.date, date));
-  return { text: row?.text?.trim() || null, photo: row?.photoKey ? photoVersion(row.photoKey) : null };
+  const row = await getDb().query.days.findFirst({
+    where: eq(days.date, date),
+    columns: { memoryText: true },
+    with: { photos: { columns: { id: true, thumbKey: true }, orderBy: [asc(dayPhotos.createdAt), asc(dayPhotos.id)] } },
+  });
+  return {
+    text: row?.memoryText?.trim() || null,
+    photos: row?.photos.map((p) => ({ id: p.id, thumb: p.thumbKey !== null })) ?? [],
+  };
+}
+
+export type PastMemory = { date: string; yearsAgo: number; text: string | null; photos: DayPhoto[] };
+
+/**
+ * "On this day": earlier years' entries for the same calendar day that have a
+ * memory or photos, most recent first. On 28 February of a non-leap year,
+ * 29 February entries count too.
+ */
+export async function getOnThisDay(date: string): Promise<PastMemory[]> {
+  await requireAuth();
+  const [year, month, day] = date.split("-").map(Number);
+  const monthDays = [date.slice(5)];
+  const leap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  if (month === 2 && day === 28 && !leap(year)) monthDays.push("02-29");
+
+  const { rows } = await getDb().execute<{ date: string; text: string | null; photos: { id: number; thumb: boolean }[] }>(sql`
+    select d.date::text as date, nullif(trim(d.memory_text), '') as text,
+      coalesce(
+        json_agg(json_build_object('id', p.id, 'thumb', p.thumb_key is not null) order by p.created_at, p.id)
+          filter (where p.id is not null),
+        '[]'
+      ) as photos
+    from ${days} d
+    left join ${dayPhotos} p on p.day_id = d.id
+    where to_char(d.date, 'MM-DD') in (${sql.join(monthDays.map((m) => sql`${m}`), sql`, `)})
+      and d.date < ${date}
+    group by d.id
+    having coalesce(length(trim(d.memory_text)), 0) > 0 or count(p.id) > 0
+    order by d.date desc
+    limit 10
+  `);
+  return rows.map((r) => ({
+    date: r.date,
+    yearsAgo: year - Number(r.date.slice(0, 4)),
+    text: r.text,
+    photos: r.photos,
+  }));
 }

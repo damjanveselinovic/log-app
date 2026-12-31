@@ -88,7 +88,7 @@ export function DayEditor({
       <SocialSection draft={draft} store={store} initialPeople={data.people} />
       <ActivitySection fields={draft.fields} store={store} syncedAt={data.syncedAt} />
       <TrackersSection trackers={data.trackers} values={draft.trackers} store={store} />
-      <MemorySection fields={draft.fields} store={store} date={date} photo={data.photo} />
+      <MemorySection fields={draft.fields} store={store} date={date} photos={data.photos} />
 
       {workoutOpen && (
         <WorkoutSheet

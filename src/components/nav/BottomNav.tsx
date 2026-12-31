@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentType } from "react";
-import { CalendarIcon, SettingsIcon, StatsIcon, TodayIcon } from "@/components/ui/icons";
+import { AwardIcon, CalendarIcon, SettingsIcon, StatsIcon, TodayIcon } from "@/components/ui/icons";
 import { cx } from "@/lib/cx";
 
 type NavItem = { href: string; label: string; icon: ComponentType<{ size?: number }> };
@@ -12,6 +12,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Today", icon: TodayIcon },
   { href: "/calendar", label: "Calendar", icon: CalendarIcon },
   { href: "/stats", label: "Stats", icon: StatsIcon },
+  { href: "/achievements", label: "Achievements", icon: AwardIcon },
   { href: "/settings", label: "Settings", icon: SettingsIcon },
 ];
 
@@ -32,7 +33,7 @@ export function BottomNavBar({ pathname = null }: { pathname?: string | null }) 
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-separator bg-bar pb-[env(safe-area-inset-bottom)] backdrop-blur-bar backdrop-saturate-150"
     >
-      <ul className="mx-auto grid h-nav max-w-page grid-cols-4">
+      <ul className="mx-auto grid h-nav max-w-page grid-cols-5">
         {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
           const active = pathname !== null && isActive(pathname, href);
           return (

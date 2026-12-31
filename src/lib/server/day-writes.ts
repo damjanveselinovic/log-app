@@ -15,6 +15,7 @@ import {
   type TrackerValue,
   type WorkoutInput,
 } from "@/lib/day";
+import { PHOTOS_PER_DAY } from "@/lib/photos";
 
 export type DayChanges = {
   date: string;
@@ -199,17 +200,31 @@ export async function upsertPerson(db: Db, name: string): Promise<PersonOption> 
 }
 
 /**
- * Points a day at a new photo (or none), creating the day if needed.
- * Returns the previous photo key so the caller can delete that file.
+ * Adds a stored photo to a day (creating the day if needed), unless the day
+ * already holds PHOTOS_PER_DAY. One statement. Returns the new photo id, or
+ * null when the day is full (the caller then deletes the uploaded files).
  */
-export async function setDayPhoto(db: Db, date: string, photoKey: string | null): Promise<string | null> {
-  const { rows } = await db.execute<{ previous: string | null }>(sql`
-    with old as (select photo_key from days where date = ${date})
-    insert into days (date, photo_key) values (${date}, ${photoKey})
-    on conflict (date) do update set photo_key = excluded.photo_key, updated_at = now()
-    returning (select photo_key from old) as previous
+export async function addDayPhoto(db: Db, date: string, key: string, thumbKey: string | null): Promise<number | null> {
+  const { rows } = await db.execute<{ id: number }>(sql`
+    with d as (
+      insert into days (date) values (${date})
+      on conflict (date) do update set updated_at = now()
+      returning id
+    )
+    insert into day_photos (day_id, key, thumb_key)
+    select d.id, ${key}, ${thumbKey} from d
+    where (select count(*) from day_photos p where p.day_id = d.id) < ${PHOTOS_PER_DAY}
+    returning id
   `);
-  return rows[0]?.previous ?? null;
+  return rows[0]?.id ?? null;
+}
+
+/** Removes a photo row. Returns its file keys so the caller can delete the files, or null if it didn't exist. */
+export async function removeDayPhoto(db: Db, id: number): Promise<{ key: string; thumbKey: string | null } | null> {
+  const { rows } = await db.execute<{ key: string; thumb_key: string | null }>(sql`
+    delete from day_photos where id = ${id} returning key, thumb_key
+  `);
+  return rows[0] ? { key: rows[0].key, thumbKey: rows[0].thumb_key } : null;
 }
 
 /** Adds an exercise to the reusable list, or returns (and un-archives) the one with that name. */

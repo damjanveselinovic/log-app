@@ -42,14 +42,18 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 - `src/lib/metrics.ts`: **metric registry**: every chartable value (label, hue, format, streak rule); Calendar and Stats only loop over it
 - `src/lib/stats.ts`: totals, averages, streaks, chart series (pure functions)
 - `src/lib/day.ts`: shared types and limits for a day (fields, workout, custom tracker values)
-- `src/lib/server/day-writes.ts`: all writes for a day (one batch = one transaction), photo pointer
-- `src/components/day/`: the Today editor, the workout sheet, the photo field and the autosave store
+- `src/lib/server/day-writes.ts`: all writes for a day (one batch = one transaction), adding and removing photos
+- `src/components/day/`: the Today editor, the workout sheet, the photos field, On this day, and the autosave store
+- `src/components/photos/`: photo grid and full-screen viewer (editor, calendar, memories)
 - `src/lib/actions/settings.ts`: custom trackers, people, categories and exercises
-- `src/app/api/photos/[date]`: owner-only photo upload, download and delete
+- `src/app/api/photos`: owner-only photo upload (`POST`, photo + thumbnail); `/api/photos/[id]`: download (`?size=thumb`) and delete
 - `src/lib/server/photo-store.ts`: photo storage (Netlify Blobs; `.data/photos` in local development)
 - `src/app/api/export/[format]`: JSON / CSV export (`/api/export/json`, `/api/export/csv`)
 - `src/lib/settings.ts`, `src/lib/data/app-settings.ts`, `src/lib/actions/app-settings.ts`: goals and avatar (`app_settings` table)
 - `src/lib/avatar.ts`: avatar drawing with DiceBear ("Avataaars" by Pablo Stanley), fully local
+- `src/lib/insights.ts`: weekly recap and insights for Stats (comparisons need 5+ days per side; never worded as causes)
+- `src/lib/achievements.ts` + `src/components/achievements/`: achievements computed from your logs, with original badge artwork
+- `src/components/calendar/YearInPixels.tsx`: Year in Pixels (Calendar → Year)
 - `src/lib/server/fun-facts.ts`: "Fun fact of the day" from Wikipedia's "On this day" (cached a day, grim topics filtered out)
 
 ## Conventions
@@ -58,4 +62,4 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 - Multi-statement writes use `db.batch([...])` (neon-http has no interactive transactions).
 - Every Server Action, data loader and Route Handler re-checks auth; the proxy is only the first gate.
 - Custom trackers become metrics (`trackerMetric` in `src/lib/metrics.ts`), so Calendar and Stats need no changes for them.
-- Photos are compressed to JPEG on the device (max 1600 px) before upload; the server only accepts JPEG.
+- Photos are compressed to JPEG on the device (max 1600 px, plus a 192 px square thumbnail) before upload; the server only accepts JPEG. Up to 12 per day.
