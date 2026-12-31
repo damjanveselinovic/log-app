@@ -201,11 +201,53 @@
   --blur-bar: 20px;
 
   --ease-apple: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   --animate-enter: enter 0.45s var(--ease-apple) both;
   --animate-fade: fade 0.3s ease-out both;
   /* "Saved" indicator: shows, lingers, fades away */
   --animate-flash: flash 2.4s ease-out both;
+  /* A control that was just selected: a quick, springy pop */
+  --animate-pop: pop 0.42s var(--ease-spring) both;
+  /* An icon stroke drawing itself (set stroke-dasharray/offset on the path) */
+  --animate-draw: draw 0.32s 0.06s ease-out both;
+  /* Gentle swap of content (fun fact refresh) */
+  --animate-swap: swap 0.38s var(--ease-apple) both;
+
+  @keyframes pop {
+    0% {
+      transform: scale(0.82);
+    }
+    55% {
+      transform: scale(1.08);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+
+  @keyframes draw {
+    from {
+      stroke-dashoffset: var(--path-length, 24);
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes swap {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+      filter: blur(2px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+      filter: none;
+    }
+  }
+
   /* Full-screen sheets (workout) slide up from the bottom */
   --animate-sheet: sheet 0.42s var(--ease-apple) both;
 

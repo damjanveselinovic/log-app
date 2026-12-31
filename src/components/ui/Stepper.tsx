@@ -20,14 +20,17 @@ export function Stepper({
     "flex h-9 w-11 items-center justify-center text-[1.375rem] leading-none font-medium text-label transition active:bg-fill-strong disabled:opacity-30";
   return (
     <div className="flex items-center gap-3">
-      <span
-        aria-live="polite"
-        className={cx(
-          "min-w-6 text-right text-headline tabular-nums",
-          value === null && "text-label-3",
-        )}
-      >
-        {value ?? "–"}
+      {/* Empty shows "Not set" in words: a lone dash next to − read like a second minus. */}
+      <span aria-live="polite" className="min-w-6 text-right tabular-nums">
+        <span
+          key={value ?? "empty"}
+          className={cx(
+            "inline-block",
+            value === null ? "text-footnote text-label-3" : "text-headline motion-safe:animate-pop",
+          )}
+        >
+          {value ?? "Not set"}
+        </span>
       </span>
       <div className="flex overflow-hidden rounded-[0.5rem] bg-fill">
         <button

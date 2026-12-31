@@ -12,7 +12,10 @@ import { getDb } from "@/db";
 import { expenseCategories } from "@/db/schema";
 import { logout } from "@/lib/auth/actions";
 import { requireAuth } from "@/lib/auth/server";
+import { avatarDataUri } from "@/lib/avatar";
+import { getAppSettings } from "@/lib/data/app-settings";
 import { getTrackers } from "@/lib/data/trackers";
+import { AVATAR_BACKGROUNDS } from "@/lib/settings";
 
 const LISTS = [
   { href: "/settings/people", label: "People", detail: "Who you can pick under Social" },
@@ -47,6 +50,14 @@ export default function SettingsPage() {
   return (
     <Page>
       <PageHeader title="Settings" />
+
+      <Section title="You">
+        <Card divided>
+          <Suspense fallback={<ListRow label="Loading…" />}>
+            <Profile />
+          </Suspense>
+        </Card>
+      </Section>
 
       <Section
         title="Trackers"
@@ -98,6 +109,34 @@ export default function SettingsPage() {
         </form>
       </Section>
     </Page>
+  );
+}
+
+async function Profile() {
+  const { avatar, goals } = await getAppSettings();
+  const bg = AVATAR_BACKGROUNDS[avatar.background];
+  return (
+    <>
+      <Link href="/settings/avatar" className="flex min-h-13 items-center gap-3 px-4 py-2.5 active:bg-fill">
+        <span
+          className="size-12 shrink-0 overflow-hidden rounded-full"
+          style={{ backgroundImage: bg ? `linear-gradient(160deg, ${bg.from}, ${bg.to})` : undefined }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={avatarDataUri(avatar)} alt="" width={48} height={48} className="size-full" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-body">Avatar</span>
+          <span className="block text-footnote break-words text-label-2">Skin, hair, eyes, glasses, clothes and more</span>
+        </span>
+        <ChevronRightIcon size={18} className="shrink-0 text-label-3" />
+      </Link>
+      <LinkRow
+        href="/settings/goals"
+        label="Goals"
+        detail={`${goals.steps.toLocaleString("en-US")} steps · ${goals.calories.toLocaleString("en-US")} kcal · ${goals.proteinG} g protein`}
+      />
+    </>
   );
 }
 

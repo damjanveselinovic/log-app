@@ -11,25 +11,44 @@ import type { DayState } from "./day-store";
 const navButton =
   "flex size-10 items-center justify-center rounded-full bg-fill text-accent transition active:scale-90 active:bg-fill-strong";
 
+/** The avatar as rendered on the server: an SVG data URI and its backdrop gradient. */
+export type AvatarBadge = { src: string; background?: { from: string; to: string } };
+
 export function DayHeader({
   date,
   today,
   save,
+  avatar,
 }: {
   date: string;
   today: string;
   save: Pick<DayState, "status" | "savedAt">;
+  avatar: AvatarBadge;
 }) {
   const router = useRouter();
   const isToday = date >= today;
 
   return (
     <header className="mb-6 animate-fade pt-3">
-      <div className="flex min-h-5 items-center justify-between gap-3">
-        <p className="min-w-0 text-footnote font-semibold tracking-wide break-words text-label-2 uppercase">
+      <div className="flex min-h-11 items-center gap-3">
+        <p className="min-w-0 flex-1 text-footnote font-semibold tracking-wide break-words text-label-2 uppercase">
           {formatLongDate(date, today)}
         </p>
         <SaveIndicator {...save} />
+        <Link
+          href="/settings/avatar"
+          aria-label="Edit your avatar"
+          className="size-11 shrink-0 overflow-hidden rounded-full shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.12)] transition active:scale-90"
+          style={{
+            backgroundImage: avatar.background
+              ? `linear-gradient(160deg, ${avatar.background.from}, ${avatar.background.to})`
+              : undefined,
+          }}
+        >
+          {/* A data: URI SVG drawn on the server; next/image adds nothing here. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={avatar.src} alt="" width={44} height={44} className="size-full" />
+        </Link>
       </div>
 
       <div className="flex items-center justify-between gap-3">

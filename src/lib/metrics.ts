@@ -6,6 +6,7 @@
  */
 
 import type { TrackerDef, TrackerType } from "./day";
+import { DEFAULT_GOALS, type Goals } from "./settings";
 
 /** The validated categorical palette, in its fixed order (tokens.css defines each per theme). */
 export const HUES = ["blue", "orange", "aqua", "yellow", "magenta", "green", "violet", "red"] as const;
@@ -87,6 +88,12 @@ export const GROUPS = [
 ] as const;
 
 const logged = (v: MetricValue) => v !== null;
+
+/** "10k-step days in a row" for a 10,000 goal; "7,500-step days" otherwise. */
+function stepStreak(goal: number): NonNullable<Metric["streak"]> {
+  const short = goal % 1000 === 0 ? `${goal / 1000}k` : goal.toLocaleString("en-US");
+  return { label: `${short}-step days in a row`, test: (v) => typeof v === "number" && v >= goal };
+}
 
 export const BUILT_IN_METRICS: Metric[] = [
   {
@@ -214,8 +221,8 @@ export const BUILT_IN_METRICS: Metric[] = [
     hue: "blue",
     format: { style: "int" },
     aggregate: "avg",
-    goal: 10_000,
-    streak: { label: "10k-step days in a row", test: (v) => typeof v === "number" && v >= 10_000 },
+    goal: DEFAULT_GOALS.steps,
+    streak: stepStreak(DEFAULT_GOALS.steps),
     get: (d) => d.steps,
   },
   {
@@ -295,9 +302,12 @@ export function trackerMetric(t: TrackerDef): Metric {
   }
 }
 
-/** All metrics in display order: built-in ones, then active custom trackers. */
-export function getMetrics(trackers: TrackerDef[] = []): Metric[] {
-  return [...BUILT_IN_METRICS, ...trackers.filter((t) => !t.archived).map(trackerMetric)];
+/** All metrics in display order: built-in ones (with your goals), then active custom trackers. */
+export function getMetrics(trackers: TrackerDef[] = [], goals: Goals = DEFAULT_GOALS): Metric[] {
+  const builtIn = BUILT_IN_METRICS.map((m) =>
+    m.id === "steps" ? { ...m, goal: goals.steps, streak: stepStreak(goals.steps) } : m,
+  );
+  return [...builtIn, ...trackers.filter((t) => !t.archived).map(trackerMetric)];
 }
 
 /** Metrics grouped for display (one swipeable card per group), in GROUPS order. */

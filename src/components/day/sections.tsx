@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Card, Section } from "@/components/ui/Card";
-import { ChoicePills } from "@/components/ui/ChoicePills";
+import { YesNo } from "@/components/ui/YesNo";
 import { FieldRow, Unit } from "@/components/ui/FieldRow";
 import { ChevronRightIcon } from "@/components/ui/icons";
 import { NumberInput } from "@/components/ui/NumberInput";
@@ -79,15 +79,7 @@ export function HabitsSection({
     <Section title="Habits">
       <Card divided>
         <FieldRow label="Gym">
-          <ChoicePills
-            label="Gym"
-            choices={[
-              { value: false, label: "No" },
-              { value: true, label: "Yes" },
-            ]}
-            value={fields.gym}
-            onChange={(gym) => store.setFields({ gym })}
-          />
+          <YesNo label="Gym" value={fields.gym} onChange={(gym) => store.setFields({ gym })} />
         </FieldRow>
         {(fields.gym === true || workout.length > 0) && (
           <button
@@ -278,15 +270,7 @@ export function TrackersSection({
             case "boolean":
               return (
                 <FieldRow key={t.id} label={t.name}>
-                  <ChoicePills
-                    label={t.name}
-                    choices={[
-                      { value: false, label: "No" },
-                      { value: true, label: "Yes" },
-                    ]}
-                    value={typeof value === "boolean" ? value : null}
-                    onChange={(v) => set(v)}
-                  />
+                  <YesNo label={t.name} value={typeof value === "boolean" ? value : null} onChange={(v) => set(v)} />
                 </FieldRow>
               );
             case "scale":

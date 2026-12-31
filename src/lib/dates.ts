@@ -126,6 +126,7 @@ export function eachDay(start: string, end: string): string[] {
 
 const monthYearFormat = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 const dayMonthFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const dayMonthLongFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
 const monthShortFormat = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" });
 const weekdayShortFormat = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
 
@@ -147,6 +148,11 @@ export function periodLabel(period: Period, anchor: string, today: string): stri
 }
 
 /** "Dec" */
+/** "31 December" */
+export function formatDayMonthLong(iso: string): string {
+  return dayMonthLongFormat.format(toUtcDate(iso));
+}
+
 export function formatMonthShort(iso: string): string {
   return monthShortFormat.format(toUtcDate(iso));
 }

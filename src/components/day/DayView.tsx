@@ -1,10 +1,31 @@
+import { Suspense } from "react";
+import { avatarDataUri } from "@/lib/avatar";
+import { getAppSettings } from "@/lib/data/app-settings";
 import { getDayEditorData } from "@/lib/data/day";
+import { getFunFacts } from "@/lib/server/fun-facts";
+import { AVATAR_BACKGROUNDS } from "@/lib/settings";
 import { DayEditor } from "./DayEditor";
+import { FunFactCard } from "./FunFactCard";
 
 /** Loads one day and renders its editor. Used by "/" (today) and "/day/[date]". */
 export async function DayView({ date, today }: { date: string; today: string }) {
-  const data = await getDayEditorData(date);
-  return <DayEditor key={date} date={date} today={today} data={data} />;
+  const [data, settings] = await Promise.all([getDayEditorData(date), getAppSettings()]);
+  const avatar = { src: avatarDataUri(settings.avatar), background: AVATAR_BACKGROUNDS[settings.avatar.background] };
+
+  return (
+    <>
+      <DayEditor key={date} date={date} today={today} data={data} goals={settings.goals} avatar={avatar} />
+      {/* Streams in after the form; renders nothing if Wikipedia can't be reached. */}
+      <Suspense fallback={null}>
+        <FunFact date={date} />
+      </Suspense>
+    </>
+  );
+}
+
+async function FunFact({ date }: { date: string }) {
+  const facts = await getFunFacts(date);
+  return facts.length > 0 ? <FunFactCard key={date} facts={facts} date={date} /> : null;
 }
 
 /** Placeholder while the day loads. */
@@ -12,10 +33,13 @@ export function DaySkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading" className="animate-fade">
       <div className="mb-6 pt-3">
-        <div className="h-5 w-48 rounded bg-fill" />
+        <div className="flex items-center justify-between">
+          <div className="h-5 w-48 rounded bg-fill" />
+          <div className="size-10 rounded-full bg-fill" />
+        </div>
         <div className="mt-2 h-10 w-36 rounded-lg bg-fill" />
       </div>
-      {[160, 112, 216, 112].map((height, i) => (
+      {[160, 160, 112, 216, 112].map((height, i) => (
         <div key={i} className="mb-8">
           <div className="mx-4 mb-2 h-3 w-24 rounded bg-fill" />
           <div className="rounded-card bg-surface" style={{ height }} />

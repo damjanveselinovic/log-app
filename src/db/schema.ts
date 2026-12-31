@@ -5,6 +5,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -254,6 +255,15 @@ export const trackerValues = pgTable(
     index("tracker_values_day_idx").on(t.dayId),
   ],
 );
+
+// ─── App settings ────────────────────────────────────────────────────────────
+
+/** Small settings documents by key: "goals", "avatar". Validated in code on read and write. */
+export const appSettings = pgTable("app_settings", {
+  key: text().primaryKey(),
+  value: jsonb().notNull(),
+  updatedAt: timestamps.updatedAt,
+});
 
 // ─── Rate limiting ───────────────────────────────────────────────────────────
 

@@ -48,6 +48,9 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 - `src/app/api/photos/[date]`: owner-only photo upload, download and delete
 - `src/lib/server/photo-store.ts`: photo storage (Netlify Blobs; `.data/photos` in local development)
 - `src/app/api/export/[format]`: JSON / CSV export (`/api/export/json`, `/api/export/csv`)
+- `src/lib/settings.ts`, `src/lib/data/app-settings.ts`, `src/lib/actions/app-settings.ts`: goals and avatar (`app_settings` table)
+- `src/lib/avatar.ts`: avatar drawing with DiceBear ("Avataaars" by Pablo Stanley), fully local
+- `src/lib/server/fun-facts.ts`: "Fun fact of the day" from Wikipedia's "On this day" (cached a day, grim topics filtered out)
 
 ## Conventions
 

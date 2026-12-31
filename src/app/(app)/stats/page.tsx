@@ -7,6 +7,7 @@ import { Page, PageHeader } from "@/components/ui/Page";
 import { PeriodControls } from "@/components/viz/PeriodControls";
 import { RankedBars } from "@/components/viz/RankedBars";
 import { StatRow, StatTile } from "@/components/viz/StatTile";
+import { getAppSettings } from "@/lib/data/app-settings";
 import { getDayRecords, getOptionCounts, getSpendingByCategory, getTopPeople } from "@/lib/data/records";
 import { getTrackers } from "@/lib/data/trackers";
 import { eachDay, logicalDate, periodLabel, periodRange, shiftPeriod } from "@/lib/dates";
@@ -44,15 +45,16 @@ async function StatsContent({ searchParams }: { searchParams: PageProps<"/stats"
   const next = shiftPeriod(view, anchor, 1);
 
   // All-time records for streaks (a few hundred rows a year), plus the period's breakdowns.
-  const [allRecords, spending, topPeople, trackers] = await Promise.all([
+  const [allRecords, spending, topPeople, trackers, settings] = await Promise.all([
     getDayRecords(),
     getSpendingByCategory(start, end),
     getTopPeople(start, end),
     getTrackers(),
+    getAppSettings(),
   ]);
   const records = toRecordMap(allRecords);
   const firstDate = allRecords[0]?.date ?? null;
-  const metrics = getMetrics(trackers);
+  const metrics = getMetrics(trackers, settings.goals);
 
   // Multiple-choice trackers: which options were picked most this period.
   const choiceTrackers = trackers.filter((t) => t.type === "multi_select");

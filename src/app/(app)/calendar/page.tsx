@@ -4,6 +4,7 @@ import { DayValues, MonthView, YearView } from "@/components/calendar/CalendarVi
 import { Page, PageHeader } from "@/components/ui/Page";
 import { HeatLegend } from "@/components/viz/HeatCell";
 import { PeriodControls } from "@/components/viz/PeriodControls";
+import { getAppSettings } from "@/lib/data/app-settings";
 import { getDayMemory } from "@/lib/data/day";
 import { getDayRecords } from "@/lib/data/records";
 import { getTrackers } from "@/lib/data/trackers";
@@ -41,13 +42,14 @@ async function CalendarContent({ searchParams }: { searchParams: PageProps<"/cal
   // The day view also loads its month, so square intensities match the month view.
   const month = periodRange("month", anchor);
   const { start, end } = view === "day" ? month : periodRange(view, anchor);
-  const [recordList, trackers, memory] = await Promise.all([
+  const [recordList, trackers, memory, settings] = await Promise.all([
     getDayRecords(start, end),
     getTrackers(),
     view === "day" ? getDayMemory(anchor) : null,
+    getAppSettings(),
   ]);
   const records = toRecordMap(recordList);
-  const metrics = getMetrics(trackers);
+  const metrics = getMetrics(trackers, settings.goals);
 
   const next = shiftPeriod(view, anchor, 1);
   const switchAnchor = isCurrent ? today : anchor;

@@ -5,7 +5,9 @@ import { ErrorToast } from "@/components/ui/Toast";
 import { saveDay } from "@/lib/actions/day";
 import type { DayEditorData } from "@/lib/data/day";
 import type { ExerciseOption } from "@/lib/day";
-import { DayHeader } from "./DayHeader";
+import type { Goals } from "@/lib/settings";
+import { ActivityRings } from "./ActivityRings";
+import { DayHeader, type AvatarBadge } from "./DayHeader";
 import { DayStore } from "./day-store";
 import { MoneySection } from "./MoneySection";
 import {
@@ -24,10 +26,14 @@ export function DayEditor({
   date,
   today,
   data,
+  goals,
+  avatar,
 }: {
   date: string;
   today: string;
   data: DayEditorData;
+  goals: Goals;
+  avatar: AvatarBadge;
 }) {
   const [store] = useState(() => new DayStore(date, data.draft, saveDay));
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
@@ -71,7 +77,9 @@ export function DayEditor({
 
   return (
     <>
-      <DayHeader date={date} today={today} save={state} />
+      <DayHeader date={date} today={today} save={state} avatar={avatar} />
+
+      <ActivityRings fields={draft.fields} goals={goals} />
 
       <MoodSection fields={draft.fields} store={store} />
       <HabitsSection fields={draft.fields} store={store} workout={draft.workout} onOpenWorkout={openWorkout} />
