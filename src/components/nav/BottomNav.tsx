@@ -20,9 +20,13 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+/** Highlights the current tab. Render inside <Suspense> with <BottomNavBar /> as fallback. */
 export function BottomNav() {
-  const pathname = usePathname();
+  return <BottomNavBar pathname={usePathname()} />;
+}
 
+/** The bar itself; without a pathname (prerendered shell) no tab is highlighted. */
+export function BottomNavBar({ pathname = null }: { pathname?: string | null }) {
   return (
     <nav
       aria-label="Main"
@@ -30,7 +34,7 @@ export function BottomNav() {
     >
       <ul className="mx-auto grid h-nav max-w-page grid-cols-4">
         {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-          const active = isActive(pathname, href);
+          const active = pathname !== null && isActive(pathname, href);
           return (
             <li key={href}>
               <Link

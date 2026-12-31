@@ -66,6 +66,33 @@ const longFormatWithYear = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
+const shortFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const shortFormatWithYear = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/** "Today", "Yesterday", or "28 Dec" (with the year when it isn't the current one). */
+export function formatDayTitle(iso: string, today: string): string {
+  if (iso === today) return "Today";
+  if (iso === addDays(today, -1)) return "Yesterday";
+  const sameYear = iso.slice(0, 4) === today.slice(0, 4);
+  return (sameYear ? shortFormat : shortFormatWithYear).format(toUtcDate(iso));
+}
+
+const timeFormat = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: APP_TIME_ZONE,
+});
+
+/** "08:15" in Belgrade time, for a timestamp. */
+export function formatTime(timestamp: string | Date): string {
+  return timeFormat.format(new Date(timestamp));
+}
+
 /** "Thursday, 31 December" (adds the year when it isn't the current one). */
 export function formatLongDate(iso: string, today: string = logicalDate()): string {
   const sameYear = iso.slice(0, 4) === today.slice(0, 4);

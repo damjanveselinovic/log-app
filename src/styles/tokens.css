@@ -141,6 +141,21 @@
 
   --animate-enter: enter 0.45s var(--ease-apple) both;
   --animate-fade: fade 0.3s ease-out both;
+  /* "Saved" indicator: shows, lingers, fades away */
+  --animate-flash: flash 2.4s ease-out both;
+
+  @keyframes flash {
+    0% {
+      opacity: 0;
+    }
+    10%,
+    70% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
 
   @keyframes enter {
     from {
