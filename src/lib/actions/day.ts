@@ -5,7 +5,7 @@ import { getDb } from "@/db";
 import { requireAuth } from "@/lib/auth/server";
 import { isIsoDate, logicalDate } from "@/lib/dates";
 import { LIMITS, type ActionResult, type PersonOption, type SaveDayInput } from "@/lib/day";
-import { upsertPerson, writeDayChanges } from "@/lib/server/day-writes";
+import { InvalidChangeError, upsertExercise, upsertPerson, writeDayChanges } from "@/lib/server/day-writes";
 
 const int = (min: number, max: number) => z.number().int().min(min).max(max).nullable();
 
@@ -45,6 +45,42 @@ const saveDaySchema = z
       )
       .max(LIMITS.expenseItems)
       .optional(),
+    workout: z
+      .array(
+        z
+          .object({
+            exerciseId: z.number().int().positive(),
+            sets: z
+              .array(
+                z
+                  .object({
+                    reps: int(0, LIMITS.reps),
+                    // Stored as numeric(6,2): Postgres rounds to 0.01 kg.
+                    weightKg: z.number().min(0).max(LIMITS.weightKg).nullable(),
+                  })
+                  .strict(),
+              )
+              .max(LIMITS.workoutSets),
+          })
+          .strict(),
+      )
+      .max(LIMITS.workoutExercises)
+      .optional(),
+    // Type-specific checks (scale 1–10, valid option ids…) happen in writeDayChanges.
+    trackers: z
+      .record(
+        z.string().regex(/^\d+$/),
+        z
+          .union([
+            z.boolean(),
+            z.number(),
+            z.string().max(LIMITS.trackerText),
+            z.array(z.number().int().positive()).max(LIMITS.trackerOptions),
+          ])
+          .nullable(),
+      )
+      .refine((r) => Object.keys(r).length <= 100, "Too many trackers")
+      .optional(),
   })
   .strict();
 
@@ -66,6 +102,9 @@ export async function saveDay(input: SaveDayInput): Promise<ActionResult> {
     return { ok: true };
   } catch (err) {
     console.error("[saveDay]", err);
+    if (err instanceof InvalidChangeError) {
+      return { ok: false, error: "Some values are invalid and weren't saved." };
+    }
     return { ok: false, error: "The server couldn't save your changes." };
   }
 }
@@ -85,5 +124,23 @@ export async function createPerson(
   } catch (err) {
     console.error("[createPerson]", err);
     return { ok: false, error: "Couldn't add that person. Check your connection." };
+  }
+}
+
+/** Adds an exercise to the reusable list (or returns the existing one with that name). */
+export async function createExercise(
+  rawName: string,
+): Promise<ActionResult<{ exercise: { id: number; name: string } }>> {
+  await requireAuth();
+
+  const name = String(rawName ?? "").trim().replace(/\s+/g, " ");
+  if (!name) return { ok: false, error: "Enter a name." };
+  if (name.length > LIMITS.exerciseName) return { ok: false, error: "That name is too long." };
+
+  try {
+    return { ok: true, exercise: await upsertExercise(getDb(), name) };
+  } catch (err) {
+    console.error("[createExercise]", err);
+    return { ok: false, error: "Couldn't add that exercise. Check your connection." };
   }
 }

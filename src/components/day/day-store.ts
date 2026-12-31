@@ -1,12 +1,15 @@
 import {
   sumExpenses,
   toExpenseInputs,
+  toWorkoutInputs,
   type ActionResult,
   type DayDraft,
   type DayFields,
   type DayPatch,
   type ExpenseDraft,
   type SaveDayInput,
+  type TrackerValue,
+  type WorkoutExerciseDraft,
 } from "@/lib/day";
 
 /*
@@ -36,10 +39,12 @@ export const DEBOUNCE = { tap: 350, typing: 800 } as const;
 const STORAGE_PREFIX = "log:unsaved:";
 
 let keyCounter = 0;
-export function newExpenseKey(): string {
+/** A unique React key for a row created on this device (expense item, exercise, set). */
+export function newKey(): string {
   keyCounter += 1;
   return `new-${Date.now().toString(36)}-${keyCounter}`;
 }
+export const newExpenseKey = newKey;
 
 function mergePatch(older: DayPatch, newer: DayPatch): DayPatch {
   const merged: DayPatch = {};
@@ -48,6 +53,9 @@ function mergePatch(older: DayPatch, newer: DayPatch): DayPatch {
   if (peopleIds) merged.peopleIds = peopleIds;
   const expenses = newer.expenses ?? older.expenses;
   if (expenses) merged.expenses = expenses;
+  const workout = newer.workout ?? older.workout;
+  if (workout) merged.workout = workout;
+  if (older.trackers || newer.trackers) merged.trackers = { ...older.trackers, ...newer.trackers };
   return merged;
 }
 
@@ -55,8 +63,22 @@ function isEmptyPatch(patch: DayPatch): boolean {
   return (
     (!patch.fields || Object.keys(patch.fields).length === 0) &&
     !patch.peopleIds &&
-    !patch.expenses
+    !patch.expenses &&
+    !patch.workout &&
+    (!patch.trackers || Object.keys(patch.trackers).length === 0)
   );
+}
+
+function applyTrackers(
+  current: Record<string, TrackerValue>,
+  changes: Record<string, TrackerValue | null>,
+): Record<string, TrackerValue> {
+  const next = { ...current };
+  for (const [id, value] of Object.entries(changes)) {
+    if (value === null) delete next[id];
+    else next[id] = value;
+  }
+  return next;
 }
 
 function applyPatch(draft: DayDraft, patch: DayPatch): DayDraft {
@@ -71,6 +93,14 @@ function applyPatch(draft: DayDraft, patch: DayPatch): DayDraft {
           note: e.note ?? "",
         }))
       : draft.expenses,
+    workout: patch.workout
+      ? patch.workout.map((ex) => ({
+          key: newKey(),
+          exerciseId: ex.exerciseId,
+          sets: ex.sets.map((s) => ({ key: newKey(), ...s })),
+        }))
+      : draft.workout,
+    trackers: patch.trackers ? applyTrackers(draft.trackers, patch.trackers) : draft.trackers,
   };
 }
 
@@ -136,6 +166,24 @@ export class DayStore {
       draft: { ...this.state.draft, expenses, fields: { ...this.state.draft.fields, moneySpentRsd } },
     });
     this.queue({ expenses: inputs, fields: { moneySpentRsd } }, delay);
+  }
+
+  /** Replaces the workout. Adding the first exercise also answers "Gym" with yes. */
+  setWorkout(workout: WorkoutExerciseDraft[], delay: number = DEBOUNCE.typing) {
+    const { draft } = this.state;
+    const answerGym = workout.length > 0 && draft.fields.gym === null;
+    this.setState({
+      draft: { ...draft, workout, fields: answerGym ? { ...draft.fields, gym: true } : draft.fields },
+    });
+    this.queue({ workout: toWorkoutInputs(workout), ...(answerGym && { fields: { gym: true } }) }, delay);
+  }
+
+  /** Sets one custom tracker's value; null clears it. */
+  setTracker(id: number, value: TrackerValue | null, delay: number = DEBOUNCE.tap) {
+    const key = String(id);
+    const { draft } = this.state;
+    this.setState({ draft: { ...draft, trackers: applyTrackers(draft.trackers, { [key]: value }) } });
+    this.queue({ trackers: { [key]: value } }, delay);
   }
 
   // ── Saving ──

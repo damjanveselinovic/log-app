@@ -37,6 +37,9 @@ yarn-error.log*
 # netlify
 .netlify
 
+# local photo storage in development (stand-in for Netlify Blobs)
+/.data/
+
 # vercel
 .vercel
 

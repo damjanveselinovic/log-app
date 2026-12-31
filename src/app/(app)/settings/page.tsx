@@ -1,19 +1,78 @@
 import { count } from "drizzle-orm";
+import Link from "next/link";
 import { Suspense } from "react";
+import { TrackerList } from "@/components/settings/TrackerList";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { Button } from "@/components/ui/Button";
 import { Card, Section } from "@/components/ui/Card";
+import { ChevronRightIcon } from "@/components/ui/icons";
 import { ListRow } from "@/components/ui/ListRow";
 import { Page, PageHeader } from "@/components/ui/Page";
 import { getDb } from "@/db";
 import { expenseCategories } from "@/db/schema";
 import { logout } from "@/lib/auth/actions";
 import { requireAuth } from "@/lib/auth/server";
+import { getTrackers } from "@/lib/data/trackers";
+
+const LISTS = [
+  { href: "/settings/people", label: "People", detail: "Who you can pick under Social" },
+  { href: "/settings/categories", label: "Expense categories", detail: "For money items" },
+  { href: "/settings/exercises", label: "Exercises", detail: "For workouts" },
+];
+
+function LinkRow({ href, label, detail, download }: { href: string; label: string; detail?: string; download?: boolean }) {
+  const content = (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="block text-body break-words">{label}</span>
+        {detail && <span className="block text-footnote break-words text-label-2">{detail}</span>}
+      </span>
+      <ChevronRightIcon size={18} className="shrink-0 text-label-3" />
+    </>
+  );
+  const className = "flex min-h-13 items-center gap-3 px-4 py-2 active:bg-fill";
+  // Downloads are plain links: the browser saves the file instead of navigating.
+  return download ? (
+    <a href={href} download className={className}>
+      {content}
+    </a>
+  ) : (
+    <Link href={href} className={className}>
+      {content}
+    </Link>
+  );
+}
 
 export default function SettingsPage() {
   return (
     <Page>
       <PageHeader title="Settings" />
+
+      <Section
+        title="Trackers"
+        footer="Your own things to track. They appear on Today, in the Calendar and in Stats."
+      >
+        <Card>
+          <Suspense fallback={<ListRow label="Loading…" />}>
+            <Trackers />
+          </Suspense>
+        </Card>
+      </Section>
+
+      <Section title="Lists">
+        <Card divided>
+          {LISTS.map((l) => (
+            <LinkRow key={l.href} {...l} />
+          ))}
+        </Card>
+      </Section>
+
+      <Section title="Your data" footer="Everything you've logged. Photos aren't included in the files.">
+        <Card divided>
+          <LinkRow href="/api/export/json" label="Export as JSON" detail="Complete, for backups" download />
+          <LinkRow href="/api/export/csv" label="Export as CSV" detail="One row per day, for spreadsheets" download />
+        </Card>
+      </Section>
 
       <Section title="Appearance">
         <Card>
@@ -40,6 +99,11 @@ export default function SettingsPage() {
       </Section>
     </Page>
   );
+}
+
+async function Trackers() {
+  const trackers = await getTrackers({ includeArchived: true });
+  return <TrackerList trackers={trackers} />;
 }
 
 async function DatabaseStatus() {

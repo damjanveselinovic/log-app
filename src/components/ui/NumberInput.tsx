@@ -18,7 +18,7 @@ export function NumberInput({
   value: number | null;
   onValueChange: (value: number | null) => void;
   max: number;
-  align?: "left" | "right";
+  align?: "left" | "center" | "right";
 }) {
   return (
     <input
@@ -38,7 +38,7 @@ export function NumberInput({
       onFocus={(e) => e.currentTarget.select()}
       className={cx(
         "min-w-0 bg-transparent text-body tabular-nums text-label outline-none placeholder:text-label-3",
-        align === "right" ? "text-right" : "text-left",
+        { left: "text-left", center: "text-center", right: "text-right" }[align],
         className,
       )}
       {...props}

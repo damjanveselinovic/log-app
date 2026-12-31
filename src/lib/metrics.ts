@@ -5,7 +5,13 @@
  * Client-safe: no server imports.
  */
 
-export type HueName = "blue" | "orange" | "aqua" | "yellow" | "magenta" | "green" | "violet" | "red";
+import type { TrackerDef, TrackerType } from "./day";
+
+/** The validated categorical palette, in its fixed order (tokens.css defines each per theme). */
+export const HUES = ["blue", "orange", "aqua", "yellow", "magenta", "green", "violet", "red"] as const;
+export type HueName = (typeof HUES)[number];
+
+export const isHueName = (value: string): value is HueName => (HUES as readonly string[]).includes(value);
 
 /** CSS color for a hue (defined per theme in tokens.css). */
 export const hueVar = (hue: HueName) => `var(--hue-${hue})`;
@@ -43,6 +49,11 @@ export type DayRecord = {
   screenTimeMinutes: number | null;
   peopleCount: number;
   hasMemory: boolean;
+  /**
+   * Custom tracker values by tracker id: yes/no, a number, the count of options
+   * picked (multiple choice) or true for written text. Missing = not filled in.
+   */
+  trackers: Record<string, MetricValue>;
 };
 
 export type Metric = {
@@ -60,6 +71,8 @@ export type Metric = {
   fullAt?: number;
   streak?: { label: string; test: (value: MetricValue) => boolean };
   get: (day: DayRecord) => MetricValue;
+  /** Set for custom trackers. */
+  tracker?: { id: number; type: TrackerType };
 };
 
 export const GROUPS = [
@@ -69,6 +82,7 @@ export const GROUPS = [
   "Money",
   "Social",
   "Activity",
+  "Trackers",
   "Memory",
 ] as const;
 
@@ -227,9 +241,63 @@ export const BUILT_IN_METRICS: Metric[] = [
   },
 ];
 
-/** All metrics, in display order. Phase 4 appends custom trackers here. */
-export function getMetrics(): Metric[] {
-  return BUILT_IN_METRICS;
+/** A custom tracker as a metric, so Calendar and Stats treat it like a built-in one. */
+export function trackerMetric(t: TrackerDef): Metric {
+  const hue = isHueName(t.color) ? t.color : "blue";
+  const get = (d: DayRecord) => d.trackers[String(t.id)] ?? null;
+  const base = { id: `tracker-${t.id}`, label: t.name, group: "Trackers", hue, get, tracker: { id: t.id, type: t.type } };
+
+  switch (t.type) {
+    case "boolean":
+      return {
+        ...base,
+        kind: "boolean",
+        format: { style: "int" },
+        aggregate: "sum",
+        streak: { label: "Yes in a row", test: (v) => v === true },
+      };
+    case "scale":
+      return {
+        ...base,
+        kind: "scale",
+        format: { style: "decimal" },
+        aggregate: "avg",
+        streak: { label: "Logged in a row", test: logged },
+      };
+    case "number":
+      return {
+        ...base,
+        kind: "number",
+        format: { style: "decimal", unit: t.unit ?? undefined },
+        aggregate: "avg",
+        goal: t.goal ?? undefined,
+        streak: t.goal
+          ? { label: "Goal reached in a row", test: (v) => typeof v === "number" && v >= (t.goal as number) }
+          : { label: "Logged in a row", test: logged },
+      };
+    case "multi_select":
+      return {
+        ...base,
+        kind: "count",
+        format: { style: "decimal", unit: "picked" },
+        aggregate: "avg",
+        fullAt: Math.max(1, Math.min(4, t.options.filter((o) => !o.archived).length)),
+        streak: { label: "Logged in a row", test: logged },
+      };
+    case "text":
+      return {
+        ...base,
+        kind: "text",
+        format: { style: "int" },
+        aggregate: "sum",
+        streak: { label: "Written in a row", test: (v) => v === true },
+      };
+  }
+}
+
+/** All metrics in display order: built-in ones, then active custom trackers. */
+export function getMetrics(trackers: TrackerDef[] = []): Metric[] {
+  return [...BUILT_IN_METRICS, ...trackers.filter((t) => !t.archived).map(trackerMetric)];
 }
 
 /** Metrics grouped for display (one swipeable card per group), in GROUPS order. */

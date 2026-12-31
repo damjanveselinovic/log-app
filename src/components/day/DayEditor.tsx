@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ErrorToast } from "@/components/ui/Toast";
 import { saveDay } from "@/lib/actions/day";
 import type { DayEditorData } from "@/lib/data/day";
+import type { ExerciseOption } from "@/lib/day";
 import { DayHeader } from "./DayHeader";
 import { DayStore } from "./day-store";
 import { MoneySection } from "./MoneySection";
@@ -13,8 +14,10 @@ import {
   MemorySection,
   MoodSection,
   NutritionSection,
+  TrackersSection,
 } from "./sections";
 import { SocialSection } from "./SocialSection";
+import { WorkoutSheet } from "./WorkoutSheet";
 
 /** The whole day form. Every change saves itself. Mount with key={date}. */
 export function DayEditor({
@@ -29,6 +32,23 @@ export function DayEditor({
   const [store] = useState(() => new DayStore(date, data.draft, saveDay));
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
   const { draft } = state;
+
+  // The workout editor is a full-screen sheet on top of this page (same store,
+  // so Today's summary is always current). New exercises join the local list.
+  const [workoutOpen, setWorkoutOpen] = useState(false);
+  const [exercises, setExercises] = useState(data.exercises);
+  const workoutOpener = useRef<HTMLElement | null>(null);
+  const openWorkout = () => {
+    workoutOpener.current = document.activeElement as HTMLElement | null;
+    setWorkoutOpen(true);
+  };
+  const closeWorkout = useCallback(() => {
+    setWorkoutOpen(false);
+    void store.flush();
+    workoutOpener.current?.focus();
+  }, [store]);
+  const addExercise = (exercise: ExerciseOption) =>
+    setExercises((list) => (list.some((e) => e.id === exercise.id) ? list : [...list, exercise]));
 
   useEffect(() => {
     store.restoreUnsaved();
@@ -54,12 +74,25 @@ export function DayEditor({
       <DayHeader date={date} today={today} save={state} />
 
       <MoodSection fields={draft.fields} store={store} />
-      <HabitsSection fields={draft.fields} store={store} />
+      <HabitsSection fields={draft.fields} store={store} workout={draft.workout} onOpenWorkout={openWorkout} />
       <NutritionSection fields={draft.fields} store={store} />
       <MoneySection draft={draft} store={store} categories={data.categories} />
       <SocialSection draft={draft} store={store} initialPeople={data.people} />
       <ActivitySection fields={draft.fields} store={store} syncedAt={data.syncedAt} />
-      <MemorySection fields={draft.fields} store={store} />
+      <TrackersSection trackers={data.trackers} values={draft.trackers} store={store} />
+      <MemorySection fields={draft.fields} store={store} date={date} photo={data.photo} />
+
+      {workoutOpen && (
+        <WorkoutSheet
+          date={date}
+          today={today}
+          workout={draft.workout}
+          exercises={exercises}
+          store={store}
+          onExerciseCreated={addExercise}
+          onClose={closeWorkout}
+        />
+      )}
 
       {state.status === "error" && (
         <ErrorToast

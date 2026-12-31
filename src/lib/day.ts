@@ -47,7 +47,109 @@ export const LIMITS = {
   expenseNote: 200,
   expenseItems: 100,
   personName: 60,
+  exerciseName: 60,
+  workoutExercises: 30,
+  workoutSets: 30,
+  reps: 1_000,
+  weightKg: 1_000,
+  trackerName: 40,
+  trackerUnit: 12,
+  trackerText: 2_000,
+  trackerNumber: 1_000_000_000,
+  trackerOptions: 30,
+  optionLabel: 40,
+  categoryName: 40,
+  photoBytes: 6 * 1024 * 1024,
 } as const;
+
+// ─── Gym ─────────────────────────────────────────────────────────────────────
+
+export type SetInput = { reps: number | null; weightKg: number | null };
+/** One exercise of a workout as stored / sent to the server. */
+export type WorkoutInput = { exerciseId: number; sets: SetInput[] };
+
+export type SetDraft = SetInput & { key: string };
+export type WorkoutExerciseDraft = { key: string; exerciseId: number; sets: SetDraft[] };
+
+export type ExerciseOption = {
+  id: number;
+  name: string;
+  archived: boolean;
+  /** The most recent earlier workout with this exercise, for the "last time" hint. */
+  last: { date: string; sets: SetInput[] } | null;
+};
+
+/** Sets with at least one number are saved; blank rows stay in the editor only. */
+export function toWorkoutInputs(workout: WorkoutExerciseDraft[]): WorkoutInput[] {
+  return workout.map((ex) => ({
+    exerciseId: ex.exerciseId,
+    sets: ex.sets
+      .filter((s) => s.reps !== null || s.weightKg !== null)
+      .map(({ reps, weightKg }) => ({ reps, weightKg })),
+  }));
+}
+
+const kg = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+export const formatKg = (value: number) => `${kg.format(value)} kg`;
+
+/** "8 × 60 kg", "8 reps", "60 kg". */
+export function formatSet(set: SetInput): string {
+  if (set.reps !== null && set.weightKg !== null) return `${set.reps} × ${formatKg(set.weightKg)}`;
+  if (set.reps !== null) return `${set.reps} reps`;
+  if (set.weightKg !== null) return formatKg(set.weightKg);
+  return "–";
+}
+
+/** "3 exercises · 11 sets", or null for an empty workout. */
+export function workoutSummary(workout: { sets: SetInput[] }[]): string | null {
+  if (!workout.length) return null;
+  const sets = workout.reduce(
+    (n, ex) => n + ex.sets.filter((s) => s.reps !== null || s.weightKg !== null).length,
+    0,
+  );
+  const exercises = `${workout.length} ${workout.length === 1 ? "exercise" : "exercises"}`;
+  return sets ? `${exercises} · ${sets} ${sets === 1 ? "set" : "sets"}` : exercises;
+}
+
+// ─── Custom trackers ─────────────────────────────────────────────────────────
+
+export type TrackerType = "boolean" | "number" | "scale" | "multi_select" | "text";
+/** boolean → yes/no, number/scale → number, text → string, multi_select → option ids. */
+export type TrackerValue = boolean | number | string | number[];
+
+/** A custom tracker as the client sees it (Today, Calendar, Stats, Settings). */
+export type TrackerDef = {
+  id: number;
+  name: string;
+  type: TrackerType;
+  unit: string | null;
+  goal: number | null;
+  /** A HueName from the chart palette. */
+  color: string;
+  archived: boolean;
+  options: { id: number; label: string; archived: boolean }[];
+};
+
+/** Colors offered for expense categories (the seeded ones use these). */
+export const CATEGORY_COLORS = [
+  "#FF9F0A",
+  "#30D158",
+  "#AC8E68",
+  "#BF5AF2",
+  "#64D2FF",
+  "#FF375F",
+  "#0A84FF",
+  "#FF453A",
+  "#8E8E93",
+] as const;
+
+export const TRACKER_TYPES: { value: TrackerType; label: string; hint: string }[] = [
+  { value: "boolean", label: "Yes / no", hint: "Did it happen today?" },
+  { value: "number", label: "Number", hint: "An amount, with an optional unit and goal" },
+  { value: "scale", label: "1–10", hint: "A rating, like mood" },
+  { value: "multi_select", label: "Multiple choice", hint: "Pick any of your own options" },
+  { value: "text", label: "Text", hint: "A short note" },
+];
 
 /** An expense item as stored / sent to the server. */
 export type ExpenseInput = {
@@ -68,13 +170,21 @@ export type DayDraft = {
   fields: DayFields;
   peopleIds: number[];
   expenses: ExpenseDraft[];
+  workout: WorkoutExerciseDraft[];
+  /** Custom tracker values by tracker id; a missing id means "not filled in". */
+  trackers: Record<string, TrackerValue>;
 };
 
-/** A set of unsaved changes. Lists are sent whole (they replace what's stored). */
+/**
+ * A set of unsaved changes. Lists are sent whole (they replace what's stored);
+ * tracker values are per tracker, and null clears one.
+ */
 export type DayPatch = {
   fields?: Partial<DayFields>;
   peopleIds?: number[];
   expenses?: ExpenseInput[];
+  workout?: WorkoutInput[];
+  trackers?: Record<string, TrackerValue | null>;
 };
 
 export type SaveDayInput = DayPatch & { date: string };

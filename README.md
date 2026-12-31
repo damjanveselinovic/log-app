@@ -41,9 +41,18 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 - `src/lib/dates.ts`: logical day (Europe/Belgrade, day starts at 03:00), weeks/months/years
 - `src/lib/metrics.ts`: **metric registry**: every chartable value (label, hue, format, streak rule); Calendar and Stats only loop over it
 - `src/lib/stats.ts`: totals, averages, streaks, chart series (pure functions)
+- `src/lib/day.ts`: shared types and limits for a day (fields, workout, custom tracker values)
+- `src/lib/server/day-writes.ts`: all writes for a day (one batch = one transaction), photo pointer
+- `src/components/day/`: the Today editor, the workout sheet, the photo field and the autosave store
+- `src/lib/actions/settings.ts`: custom trackers, people, categories and exercises
+- `src/app/api/photos/[date]`: owner-only photo upload, download and delete
+- `src/lib/server/photo-store.ts`: photo storage (Netlify Blobs; `.data/photos` in local development)
+- `src/app/api/export/[format]`: JSON / CSV export (`/api/export/json`, `/api/export/csv`)
 
 ## Conventions
 
 - NULL means "not filled in"; `false` / `0` is a real answer.
 - Multi-statement writes use `db.batch([...])` (neon-http has no interactive transactions).
 - Every Server Action, data loader and Route Handler re-checks auth; the proxy is only the first gate.
+- Custom trackers become metrics (`trackerMetric` in `src/lib/metrics.ts`), so Calendar and Stats need no changes for them.
+- Photos are compressed to JPEG on the device (max 1600 px) before upload; the server only accepts JPEG.

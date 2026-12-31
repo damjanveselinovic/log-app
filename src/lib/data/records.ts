@@ -1,9 +1,9 @@
 import "server-only";
 import { and, asc, count, desc, eq, gte, lte, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
-import { dayPeople, days, expenseCategories, expenses, people } from "@/db/schema";
+import { dayPeople, days, expenseCategories, expenses, people, trackerOptions, trackerValues } from "@/db/schema";
 import { requireAuth } from "@/lib/auth/server";
-import type { DayRecord } from "@/lib/metrics";
+import type { DayRecord, MetricValue } from "@/lib/metrics";
 
 const recordColumns = {
   date: days.date,
@@ -30,7 +30,58 @@ function inRange(start?: string, end?: string): SQL | undefined {
 /** Day records between two dates (inclusive); omit both for all time. */
 export async function getDayRecords(start?: string, end?: string): Promise<DayRecord[]> {
   await requireAuth();
-  return getDb().select(recordColumns).from(days).where(inRange(start, end)).orderBy(asc(days.date));
+  const db = getDb();
+  const [rows, values] = await Promise.all([
+    db.select(recordColumns).from(days).where(inRange(start, end)).orderBy(asc(days.date)),
+    db
+      .select({
+        date: days.date,
+        trackerId: trackerValues.trackerId,
+        valueBool: trackerValues.valueBool,
+        valueNum: trackerValues.valueNum,
+        valueText: trackerValues.valueText,
+        valueOptions: trackerValues.valueOptions,
+      })
+      .from(trackerValues)
+      .innerJoin(days, eq(days.id, trackerValues.dayId))
+      .where(inRange(start, end)),
+  ]);
+
+  // One metric value per tracker: options → how many were picked, text → written.
+  const byDate = new Map<string, Record<string, MetricValue>>();
+  for (const v of values) {
+    const value: MetricValue =
+      v.valueOptions !== null
+        ? v.valueOptions.length
+        : v.valueBool !== null
+          ? v.valueBool
+          : v.valueNum !== null
+            ? v.valueNum
+            : v.valueText?.trim()
+              ? true
+              : null;
+    if (value === null) continue;
+    const record = byDate.get(v.date) ?? {};
+    record[String(v.trackerId)] = value;
+    byDate.set(v.date, record);
+  }
+  return rows.map((r) => ({ ...r, trackers: byDate.get(r.date) ?? {} }));
+}
+
+/** How often each option of a multiple-choice tracker was picked in a range, most first. */
+export async function getOptionCounts(trackerId: number, start: string, end: string): Promise<RankedRow[]> {
+  await requireAuth();
+  const { rows } = await getDb().execute<{ label: string; n: number }>(sql`
+    select o.label, count(*)::int as n
+    from ${trackerValues} v
+    join ${days} d on d.id = v.day_id
+    cross join lateral unnest(v.value_options) as picked(option_id)
+    join ${trackerOptions} o on o.id = picked.option_id
+    where v.tracker_id = ${trackerId} and d.date between ${start} and ${end}
+    group by o.id, o.label
+    order by n desc, o.label
+  `);
+  return rows.map((r) => ({ label: r.label, value: Number(r.n) }));
 }
 
 export type RankedRow = { label: string; value: number };

@@ -16,6 +16,7 @@ import {
   type Metric,
 } from "@/lib/metrics";
 import { periodHref } from "@/lib/period-params";
+import { photoUrl } from "@/lib/photos";
 import { dayHref } from "@/lib/routes";
 import { summarize, valueOn, type RecordMap } from "@/lib/stats";
 
@@ -172,6 +173,7 @@ export function DayValues({
   date,
   today,
   monthRecordsDates,
+  memory,
 }: {
   metrics: Metric[];
   records: RecordMap;
@@ -179,6 +181,7 @@ export function DayValues({
   today: string;
   /** Dates of the surrounding month, so intensities match the month view. */
   monthRecordsDates: string[];
+  memory: { text: string | null; photo: string | null } | null;
 }) {
   const record = records.get(date);
 
@@ -206,10 +209,25 @@ export function DayValues({
       {groupMetrics(metrics).map((g) => {
         const nutrition = g.metrics.every((m) => NUTRITION_IDS.has(m.id));
         const calories = g.metrics.find((m) => m.id === "calories");
+        const showMemory = g.group === "Memory" && (memory?.text || memory?.photo);
         return (
           <Section key={g.group} title={g.group} className="flex flex-col">
             <Card divided className="flex-1">
-              {nutrition && calories ? (
+              {showMemory ? (
+                // The memory itself, not just "Written".
+                <div className="space-y-3 p-4">
+                  {memory?.photo && (
+                    // Authenticated, versioned URL; next/image would proxy it through the optimizer without the cookie.
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={photoUrl(date, memory.photo)}
+                      alt={`Photo from ${formatDayMonth(date)}`}
+                      className="max-h-96 w-full rounded-control object-cover"
+                    />
+                  )}
+                  {memory?.text && <p className="text-body break-words whitespace-pre-wrap">{memory.text}</p>}
+                </div>
+              ) : nutrition && calories ? (
                 // Nutrition is one item: a single summary row.
                 <div className="flex min-h-12 items-center gap-3 px-4 py-2.5">
                   <HeatCell

@@ -7,7 +7,8 @@ import { Page, PageHeader } from "@/components/ui/Page";
 import { PeriodControls } from "@/components/viz/PeriodControls";
 import { RankedBars } from "@/components/viz/RankedBars";
 import { StatRow, StatTile } from "@/components/viz/StatTile";
-import { getDayRecords, getSpendingByCategory, getTopPeople } from "@/lib/data/records";
+import { getDayRecords, getOptionCounts, getSpendingByCategory, getTopPeople } from "@/lib/data/records";
+import { getTrackers } from "@/lib/data/trackers";
 import { eachDay, logicalDate, periodLabel, periodRange, shiftPeriod } from "@/lib/dates";
 import { formatValue, getMetrics, groupMetrics } from "@/lib/metrics";
 import { parseAnchor, parsePeriod, periodHref } from "@/lib/period-params";
@@ -43,14 +44,23 @@ async function StatsContent({ searchParams }: { searchParams: PageProps<"/stats"
   const next = shiftPeriod(view, anchor, 1);
 
   // All-time records for streaks (a few hundred rows a year), plus the period's breakdowns.
-  const [allRecords, spending, topPeople] = await Promise.all([
+  const [allRecords, spending, topPeople, trackers] = await Promise.all([
     getDayRecords(),
     getSpendingByCategory(start, end),
     getTopPeople(start, end),
+    getTrackers(),
   ]);
   const records = toRecordMap(allRecords);
   const firstDate = allRecords[0]?.date ?? null;
-  const metrics = getMetrics();
+  const metrics = getMetrics(trackers);
+
+  // Multiple-choice trackers: which options were picked most this period.
+  const choiceTrackers = trackers.filter((t) => t.type === "multi_select");
+  const optionCounts = new Map(
+    await Promise.all(
+      choiceTrackers.map(async (t) => [t.id, await getOptionCounts(t.id, start, end)] as const),
+    ),
+  );
 
   const elapsed = dates.filter((d) => d <= today);
   const loggedDays = elapsed.filter((d) => isLogged(metrics, records.get(d))).length;
@@ -147,6 +157,13 @@ async function StatsContent({ searchParams }: { searchParams: PageProps<"/stats"
                         <RankedBars
                           title="Seen most"
                           rows={topPeople}
+                          hue={metric.hue}
+                          format={(v) => `${v} ${v === 1 ? "day" : "days"}`}
+                        />
+                      ) : metric.tracker?.type === "multi_select" ? (
+                        <RankedBars
+                          title="Picked most"
+                          rows={optionCounts.get(metric.tracker.id) ?? []}
                           hue={metric.hue}
                           format={(v) => `${v} ${v === 1 ? "day" : "days"}`}
                         />
