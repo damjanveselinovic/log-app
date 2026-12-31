@@ -1,0 +1,164 @@
+/*
+ * ─────────────────────────────────────────────────────────────────────────────
+ *  DESIGN TOKENS: the single place for colors, type, radii, spacing and motion.
+ *  Components only use these semantic names (bg-surface, text-label-2, rounded-card…),
+ *  so a redesign mostly means editing this file.
+ *  Theme colors for the browser UI (status bar) are mirrored in src/lib/theme.ts.
+ * ─────────────────────────────────────────────────────────────────────────────
+ */
+
+/* Raw values per theme. Dark is the default. */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #000000;
+  --surface: #1c1c1e;
+  --surface-2: #2c2c2e;
+  --surface-3: #3a3a3c;
+  --fill: rgb(118 118 128 / 0.24);
+  --fill-strong: rgb(118 118 128 / 0.36);
+  --separator: rgb(84 84 88 / 0.6);
+  --segment-selected: #636366;
+
+  --label: #ffffff;
+  --label-2: rgb(235 235 245 / 0.6);
+  --label-3: rgb(235 235 245 / 0.3);
+
+  --accent: #0a84ff;
+  --accent-contrast: #ffffff;
+  --success: #30d158;
+  --warning: #ff9f0a;
+  --danger: #ff453a;
+
+  --bar: rgb(22 22 24 / 0.72);
+  --shadow-card: none;
+
+  /* Calendar squares */
+  --heat-empty: rgb(118 118 128 / 0.12);
+  --heat-no: rgb(118 118 128 / 0.38);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f2f2f7;
+  --surface: #ffffff;
+  --surface-2: #f2f2f7;
+  --surface-3: #e5e5ea;
+  --fill: rgb(118 118 128 / 0.12);
+  --fill-strong: rgb(118 118 128 / 0.2);
+  --separator: rgb(60 60 67 / 0.29);
+  --segment-selected: #ffffff;
+
+  --label: #000000;
+  --label-2: rgb(60 60 67 / 0.6);
+  --label-3: rgb(60 60 67 / 0.3);
+
+  --accent: #007aff;
+  --accent-contrast: #ffffff;
+  --success: #34c759;
+  --warning: #ff9500;
+  --danger: #ff3b30;
+
+  --bar: rgb(249 249 249 / 0.8);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04);
+
+  --heat-empty: rgb(118 118 128 / 0.08);
+  --heat-no: rgb(118 118 128 / 0.3);
+}
+
+/* Layout values that don't change with the theme. */
+:root {
+  --page-gutter: 1.25rem;
+  --page-max-width: 36rem;
+  --nav-height: 3.5rem;
+  --tap-min: 2.75rem; /* 44pt, HIG minimum touch target */
+}
+
+/* Tailwind theme: maps semantic names to the values above. */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-fill: var(--fill);
+  --color-fill-strong: var(--fill-strong);
+  --color-separator: var(--separator);
+  --color-segment-selected: var(--segment-selected);
+  --color-label: var(--label);
+  --color-label-2: var(--label-2);
+  --color-label-3: var(--label-3);
+  --color-accent: var(--accent);
+  --color-accent-contrast: var(--accent-contrast);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-bar: var(--bar);
+  --color-heat-empty: var(--heat-empty);
+  --color-heat-no: var(--heat-no);
+
+  --shadow-card: var(--shadow-card);
+
+  --spacing-gutter: var(--page-gutter);
+  --spacing-tap: var(--tap-min);
+  --spacing-nav: var(--nav-height);
+  --container-page: var(--page-max-width);
+}
+
+@theme {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* iOS type scale */
+  --text-large-title: 2.125rem;
+  --text-large-title--line-height: 2.5625rem;
+  --text-large-title--letter-spacing: 0.0234em;
+  --text-title: 1.375rem;
+  --text-title--line-height: 1.75rem;
+  --text-headline: 1.0625rem;
+  --text-headline--line-height: 1.375rem;
+  --text-body: 1.0625rem;
+  --text-body--line-height: 1.375rem;
+  --text-subhead: 0.9375rem;
+  --text-subhead--line-height: 1.25rem;
+  --text-footnote: 0.8125rem;
+  --text-footnote--line-height: 1.125rem;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-tab: 0.625rem;
+  --text-tab--line-height: 0.75rem;
+
+  --radius-card: 1.25rem;
+  --radius-control: 0.875rem;
+  --radius-segment: 0.5625rem;
+
+  --blur-bar: 20px;
+
+  --ease-apple: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --animate-enter: enter 0.45s var(--ease-apple) both;
+  --animate-fade: fade 0.3s ease-out both;
+
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}

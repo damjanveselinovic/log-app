@@ -1,0 +1,338 @@
+import { relations, sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  numeric,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  serial,
+  smallint,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+
+/*
+ * Conventions
+ * - Column names are camelCase here and snake_case in Postgres (casing: "snake_case").
+ * - Every tracked value is nullable: NULL = "not filled in", false / 0 = an actual "no" / zero.
+ * - Reusable lists (people, categories, exercises, options) are archived, never deleted,
+ *   so history stays intact.
+ */
+
+const timestamps = {
+  createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp({ withTimezone: true })
+    .defaultNow()
+    .notNull()
+    .$onUpdate(() => new Date()),
+};
+
+// ─── Days ────────────────────────────────────────────────────────────────────
+
+export const days = pgTable(
+  "days",
+  {
+    id: serial().primaryKey(),
+    /** Logical day in Europe/Belgrade (a day runs 03:00 → 03:00). */
+    date: date({ mode: "string" }).notNull().unique(),
+
+    gym: boolean(),
+
+    calories: integer(),
+    proteinG: integer(),
+    carbsG: integer(),
+    fatG: integer(),
+
+    mood: smallint(),
+    energy: smallint(),
+
+    coffeeCups: smallint(),
+
+    /** Total spent. When expense items exist it is kept equal to their sum. */
+    moneySpentRsd: integer(),
+
+    chilledAtHome: boolean(),
+
+    steps: integer(),
+    screenTimeMinutes: integer(),
+    /** Last time the sync API touched this day. */
+    syncedAt: timestamp({ withTimezone: true }),
+
+    memoryText: text(),
+    /** Netlify Blobs key of the day's photo. */
+    photoKey: text(),
+
+    ...timestamps,
+  },
+  (t) => [
+    check("days_mood_range", sql`${t.mood} between 1 and 10`),
+    check("days_energy_range", sql`${t.energy} between 1 and 10`),
+    check("days_coffee_nonneg", sql`${t.coffeeCups} >= 0`),
+    check("days_calories_nonneg", sql`${t.calories} >= 0`),
+    check("days_protein_nonneg", sql`${t.proteinG} >= 0`),
+    check("days_carbs_nonneg", sql`${t.carbsG} >= 0`),
+    check("days_fat_nonneg", sql`${t.fatG} >= 0`),
+    check("days_money_nonneg", sql`${t.moneySpentRsd} >= 0`),
+    check("days_steps_nonneg", sql`${t.steps} >= 0`),
+    check("days_screen_time_range", sql`${t.screenTimeMinutes} between 0 and 1440`),
+  ],
+);
+
+// ─── Social ──────────────────────────────────────────────────────────────────
+
+export const people = pgTable(
+  "people",
+  {
+    id: serial().primaryKey(),
+    name: text().notNull(),
+    archived: boolean().default(false).notNull(),
+    sortOrder: integer().default(0).notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [uniqueIndex("people_name_lower_idx").on(sql`lower(${t.name})`)],
+);
+
+export const dayPeople = pgTable(
+  "day_people",
+  {
+    dayId: integer()
+      .notNull()
+      .references(() => days.id, { onDelete: "cascade" }),
+    personId: integer()
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.dayId, t.personId] }),
+    index("day_people_person_idx").on(t.personId),
+  ],
+);
+
+// ─── Money ───────────────────────────────────────────────────────────────────
+
+export const expenseCategories = pgTable(
+  "expense_categories",
+  {
+    id: serial().primaryKey(),
+    name: text().notNull(),
+    color: text().notNull(),
+    archived: boolean().default(false).notNull(),
+    sortOrder: integer().default(0).notNull(),
+  },
+  (t) => [uniqueIndex("expense_categories_name_lower_idx").on(sql`lower(${t.name})`)],
+);
+
+export const expenses = pgTable(
+  "expenses",
+  {
+    id: serial().primaryKey(),
+    dayId: integer()
+      .notNull()
+      .references(() => days.id, { onDelete: "cascade" }),
+    amountRsd: integer().notNull(),
+    categoryId: integer().references(() => expenseCategories.id, { onDelete: "set null" }),
+    note: text(),
+    sortOrder: integer().default(0).notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [
+    index("expenses_day_idx").on(t.dayId),
+    check("expenses_amount_nonneg", sql`${t.amountRsd} >= 0`),
+  ],
+);
+
+// ─── Gym ─────────────────────────────────────────────────────────────────────
+
+export const exercises = pgTable(
+  "exercises",
+  {
+    id: serial().primaryKey(),
+    name: text().notNull(),
+    archived: boolean().default(false).notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [uniqueIndex("exercises_name_lower_idx").on(sql`lower(${t.name})`)],
+);
+
+export const workoutExercises = pgTable(
+  "workout_exercises",
+  {
+    id: serial().primaryKey(),
+    dayId: integer()
+      .notNull()
+      .references(() => days.id, { onDelete: "cascade" }),
+    exerciseId: integer()
+      .notNull()
+      .references(() => exercises.id),
+    sortOrder: integer().default(0).notNull(),
+    note: text(),
+  },
+  (t) => [index("workout_exercises_day_idx").on(t.dayId)],
+);
+
+export const workoutSets = pgTable(
+  "workout_sets",
+  {
+    id: serial().primaryKey(),
+    workoutExerciseId: integer()
+      .notNull()
+      .references(() => workoutExercises.id, { onDelete: "cascade" }),
+    reps: smallint(),
+    weightKg: numeric({ precision: 6, scale: 2, mode: "number" }),
+    sortOrder: integer().default(0).notNull(),
+  },
+  (t) => [
+    index("workout_sets_exercise_idx").on(t.workoutExerciseId),
+    check("workout_sets_reps_nonneg", sql`${t.reps} >= 0`),
+    check("workout_sets_weight_nonneg", sql`${t.weightKg} >= 0`),
+  ],
+);
+
+// ─── Custom trackers ─────────────────────────────────────────────────────────
+
+export const trackerType = pgEnum("tracker_type", [
+  "boolean",
+  "number",
+  "scale",
+  "multi_select",
+  "text",
+]);
+
+export const trackers = pgTable("trackers", {
+  id: serial().primaryKey(),
+  name: text().notNull(),
+  type: trackerType().notNull(),
+  unit: text(),
+  icon: text(),
+  color: text(),
+  /** Number trackers: daily target, also the "full intensity" value in calendars. */
+  goal: numeric({ mode: "number" }),
+  archived: boolean().default(false).notNull(),
+  sortOrder: integer().default(0).notNull(),
+  createdAt: timestamps.createdAt,
+});
+
+export const trackerOptions = pgTable(
+  "tracker_options",
+  {
+    id: serial().primaryKey(),
+    trackerId: integer()
+      .notNull()
+      .references(() => trackers.id, { onDelete: "cascade" }),
+    label: text().notNull(),
+    color: text(),
+    archived: boolean().default(false).notNull(),
+    sortOrder: integer().default(0).notNull(),
+  },
+  (t) => [index("tracker_options_tracker_idx").on(t.trackerId)],
+);
+
+export const trackerValues = pgTable(
+  "tracker_values",
+  {
+    id: serial().primaryKey(),
+    trackerId: integer()
+      .notNull()
+      .references(() => trackers.id, { onDelete: "cascade" }),
+    dayId: integer()
+      .notNull()
+      .references(() => days.id, { onDelete: "cascade" }),
+    valueBool: boolean(),
+    valueNum: numeric({ mode: "number" }),
+    valueText: text(),
+    valueOptions: integer().array(),
+    updatedAt: timestamps.updatedAt,
+  },
+  (t) => [
+    unique("tracker_values_tracker_day_uq").on(t.trackerId, t.dayId),
+    index("tracker_values_day_idx").on(t.dayId),
+  ],
+);
+
+// ─── Rate limiting ───────────────────────────────────────────────────────────
+
+/** Fixed-window counters, e.g. "login:ip:1.2.3.4" or "sync". */
+export const rateLimits = pgTable("rate_limits", {
+  key: text().primaryKey(),
+  count: integer().notNull(),
+  windowStart: timestamp({ withTimezone: true }).notNull(),
+});
+
+// ─── Relations (for db.query.* with `with`) ──────────────────────────────────
+
+export const daysRelations = relations(days, ({ many }) => ({
+  people: many(dayPeople),
+  expenses: many(expenses),
+  workoutExercises: many(workoutExercises),
+  trackerValues: many(trackerValues),
+}));
+
+export const peopleRelations = relations(people, ({ many }) => ({
+  days: many(dayPeople),
+}));
+
+export const dayPeopleRelations = relations(dayPeople, ({ one }) => ({
+  day: one(days, { fields: [dayPeople.dayId], references: [days.id] }),
+  person: one(people, { fields: [dayPeople.personId], references: [people.id] }),
+}));
+
+export const expenseCategoriesRelations = relations(expenseCategories, ({ many }) => ({
+  expenses: many(expenses),
+}));
+
+export const expensesRelations = relations(expenses, ({ one }) => ({
+  day: one(days, { fields: [expenses.dayId], references: [days.id] }),
+  category: one(expenseCategories, {
+    fields: [expenses.categoryId],
+    references: [expenseCategories.id],
+  }),
+}));
+
+export const exercisesRelations = relations(exercises, ({ many }) => ({
+  workoutExercises: many(workoutExercises),
+}));
+
+export const workoutExercisesRelations = relations(workoutExercises, ({ one, many }) => ({
+  day: one(days, { fields: [workoutExercises.dayId], references: [days.id] }),
+  exercise: one(exercises, {
+    fields: [workoutExercises.exerciseId],
+    references: [exercises.id],
+  }),
+  sets: many(workoutSets),
+}));
+
+export const workoutSetsRelations = relations(workoutSets, ({ one }) => ({
+  workoutExercise: one(workoutExercises, {
+    fields: [workoutSets.workoutExerciseId],
+    references: [workoutExercises.id],
+  }),
+}));
+
+export const trackersRelations = relations(trackers, ({ many }) => ({
+  options: many(trackerOptions),
+  values: many(trackerValues),
+}));
+
+export const trackerOptionsRelations = relations(trackerOptions, ({ one }) => ({
+  tracker: one(trackers, { fields: [trackerOptions.trackerId], references: [trackers.id] }),
+}));
+
+export const trackerValuesRelations = relations(trackerValues, ({ one }) => ({
+  tracker: one(trackers, { fields: [trackerValues.trackerId], references: [trackers.id] }),
+  day: one(days, { fields: [trackerValues.dayId], references: [days.id] }),
+}));
+
+export type Day = typeof days.$inferSelect;
+export type Person = typeof people.$inferSelect;
+export type ExpenseCategory = typeof expenseCategories.$inferSelect;
+export type Expense = typeof expenses.$inferSelect;
+export type Tracker = typeof trackers.$inferSelect;
+export type TrackerOption = typeof trackerOptions.$inferSelect;
+export type TrackerValue = typeof trackerValues.$inferSelect;
+export type TrackerType = (typeof trackerType.enumValues)[number];
