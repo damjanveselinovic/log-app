@@ -34,9 +34,19 @@
   --bar: rgb(22 22 24 / 0.72);
   --shadow-card: none;
 
-  /* Calendar squares */
-  --heat-empty: rgb(118 118 128 / 0.12);
-  --heat-no: rgb(118 118 128 / 0.38);
+  /* Calendar squares: empty = hollow outline, "no"/zero = solid gray */
+  --heat-empty: rgb(235 235 245 / 0.16);
+  --heat-no: rgb(118 118 128 / 0.42);
+
+  /* Chart hues (validated categorical palette, dark steps, vs #1c1c1e) */
+  --hue-blue: #338ced;
+  --hue-orange: #e76624;
+  --hue-aqua: #00a888;
+  --hue-yellow: #d28e05;
+  --hue-magenta: #e24d8b;
+  --hue-green: #0aac23;
+  --hue-violet: #9887ef;
+  --hue-red: #eb6263;
 }
 
 [data-theme="light"] {
@@ -64,8 +74,18 @@
   --bar: rgb(249 249 249 / 0.8);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04);
 
-  --heat-empty: rgb(118 118 128 / 0.08);
-  --heat-no: rgb(118 118 128 / 0.3);
+  --heat-empty: rgb(60 60 67 / 0.18);
+  --heat-no: rgb(118 118 128 / 0.32);
+
+  /* Chart hues (validated categorical palette, light steps, vs #ffffff) */
+  --hue-blue: #257de0;
+  --hue-orange: #f47230;
+  --hue-aqua: #00b894;
+  --hue-yellow: #f2a600;
+  --hue-magenta: #ee7fac;
+  --hue-green: #008a17;
+  --hue-violet: #6a4ce2;
+  --hue-red: #ec4647;
 }
 
 /* Layout values that don't change with the theme. */
@@ -74,6 +94,39 @@
   --page-max-width: 36rem;
   --nav-height: 3.5rem;
   --tap-min: 2.75rem; /* 44pt, HIG minimum touch target */
+}
+
+/*
+ * Calendar squares. Set --h to a hue (style="--h: var(--hue-blue)") and
+ * data-cell to empty | no | 1 | 2 | 3 | 4. One hue, faint → full, mixed into the card surface.
+ */
+.heat-cell {
+  border-radius: 22%;
+  aspect-ratio: 1;
+  background: color-mix(in oklab, var(--h) var(--mix, 100%), var(--surface));
+}
+.heat-cell[data-cell="empty"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--heat-empty);
+}
+.heat-cell[data-cell="no"] {
+  background: var(--heat-no);
+}
+.heat-cell[data-cell="1"] {
+  --mix: 30%;
+}
+.heat-cell[data-cell="2"] {
+  --mix: 52%;
+}
+.heat-cell[data-cell="3"] {
+  --mix: 76%;
+}
+.heat-cell[data-cell="4"] {
+  --mix: 100%;
+}
+.heat-cell[data-today="true"] {
+  outline: 1.5px solid var(--label);
+  outline-offset: 1.5px;
 }
 
 /* Tailwind theme: maps semantic names to the values above. */
@@ -97,6 +150,14 @@
   --color-bar: var(--bar);
   --color-heat-empty: var(--heat-empty);
   --color-heat-no: var(--heat-no);
+  --color-hue-blue: var(--hue-blue);
+  --color-hue-orange: var(--hue-orange);
+  --color-hue-aqua: var(--hue-aqua);
+  --color-hue-yellow: var(--hue-yellow);
+  --color-hue-magenta: var(--hue-magenta);
+  --color-hue-green: var(--hue-green);
+  --color-hue-violet: var(--hue-violet);
+  --color-hue-red: var(--hue-red);
 
   --shadow-card: var(--shadow-card);
 

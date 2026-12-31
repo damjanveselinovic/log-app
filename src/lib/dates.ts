@@ -66,6 +66,101 @@ const longFormatWithYear = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
+// ─── Periods (weeks start on Monday) ─────────────────────────────────────────
+
+export type Period = "day" | "week" | "month" | "year";
+
+/** 0 = Monday … 6 = Sunday */
+export function weekdayIndex(iso: string): number {
+  return (toUtcDate(iso).getUTCDay() + 6) % 7;
+}
+
+export function daysInMonth(year: number, month1: number): number {
+  return new Date(Date.UTC(year, month1, 0)).getUTCDate();
+}
+
+/** First and last day (inclusive) of the period containing `anchor`. */
+export function periodRange(period: Period, anchor: string): { start: string; end: string } {
+  const [y, m] = anchor.split("-").map(Number);
+  switch (period) {
+    case "day":
+      return { start: anchor, end: anchor };
+    case "week": {
+      const start = addDays(anchor, -weekdayIndex(anchor));
+      return { start, end: addDays(start, 6) };
+    }
+    case "month":
+      return {
+        start: `${anchor.slice(0, 7)}-01`,
+        end: `${anchor.slice(0, 7)}-${String(daysInMonth(y, m)).padStart(2, "0")}`,
+      };
+    case "year":
+      return { start: `${y}-01-01`, end: `${y}-12-31` };
+  }
+}
+
+/** The start of the period `n` periods away from the one containing `anchor`. */
+export function shiftPeriod(period: Period, anchor: string, n: number): string {
+  const { start } = periodRange(period, anchor);
+  const [y, m] = start.split("-").map(Number);
+  switch (period) {
+    case "day":
+      return addDays(start, n);
+    case "week":
+      return addDays(start, 7 * n);
+    case "month": {
+      const dt = new Date(Date.UTC(y, m - 1 + n, 1));
+      return dt.toISOString().slice(0, 10);
+    }
+    case "year":
+      return `${y + n}-01-01`;
+  }
+}
+
+/** Every date from start to end, inclusive. */
+export function eachDay(start: string, end: string): string[] {
+  const out: string[] = [];
+  for (let d = start; d <= end; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+const monthYearFormat = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+const dayMonthFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const monthShortFormat = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" });
+const weekdayShortFormat = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
+
+export function periodLabel(period: Period, anchor: string, today: string): string {
+  const { start, end } = periodRange(period, anchor);
+  switch (period) {
+    case "day":
+      return formatLongDate(anchor, today);
+    case "week": {
+      const sameYear = start.slice(0, 4) === end.slice(0, 4);
+      const endLabel = dayMonthFormat.format(toUtcDate(end));
+      return `${dayMonthFormat.format(toUtcDate(start))} – ${endLabel}${sameYear && end.slice(0, 4) === today.slice(0, 4) ? "" : ` ${end.slice(0, 4)}`}`;
+    }
+    case "month":
+      return monthYearFormat.format(toUtcDate(start));
+    case "year":
+      return start.slice(0, 4);
+  }
+}
+
+/** "Dec" */
+export function formatMonthShort(iso: string): string {
+  return monthShortFormat.format(toUtcDate(iso));
+}
+
+/** "Mon" */
+export function formatWeekdayShort(iso: string): string {
+  return weekdayShortFormat.format(toUtcDate(iso));
+}
+
+/** "3 Dec" */
+export function formatDayMonth(iso: string): string {
+  return dayMonthFormat.format(toUtcDate(iso));
+}
+
 const shortFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const shortFormatWithYear = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",

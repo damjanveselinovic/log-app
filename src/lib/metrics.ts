@@ -1,0 +1,288 @@
+/*
+ * The metric registry: one list describing everything that can be charted.
+ * Calendar and Stats only loop over this list, so a new metric (or, in phase 4,
+ * a custom tracker) shows up everywhere by being added here.
+ * Client-safe: no server imports.
+ */
+
+export type HueName = "blue" | "orange" | "aqua" | "yellow" | "magenta" | "green" | "violet" | "red";
+
+/** CSS color for a hue (defined per theme in tokens.css). */
+export const hueVar = (hue: HueName) => `var(--hue-${hue})`;
+
+export type MetricKind =
+  | "boolean" // yes / no
+  | "scale" // 1–10
+  | "count" // whole numbers where 0 means "none" (coffee, people)
+  | "number" // amounts (calories, steps, money…)
+  | "text"; // written something (memory) → logged or not
+
+/** A day's value for one metric. Text metrics are reduced to "has text". */
+export type MetricValue = number | boolean | null;
+
+export type ValueFormat =
+  | { style: "int"; unit?: string }
+  | { style: "decimal"; unit?: string }
+  | { style: "rsd" }
+  | { style: "duration" };
+
+/** Compact per-day record used by Calendar and Stats (serializable). */
+export type DayRecord = {
+  date: string;
+  gym: boolean | null;
+  mood: number | null;
+  energy: number | null;
+  coffeeCups: number | null;
+  calories: number | null;
+  proteinG: number | null;
+  carbsG: number | null;
+  fatG: number | null;
+  moneySpentRsd: number | null;
+  chilledAtHome: boolean | null;
+  steps: number | null;
+  screenTimeMinutes: number | null;
+  peopleCount: number;
+  hasMemory: boolean;
+};
+
+export type Metric = {
+  id: string;
+  label: string;
+  group: string;
+  kind: MetricKind;
+  hue: HueName;
+  format: ValueFormat;
+  /** How a period is summarised: total (money, coffee) or daily average (mood, steps). */
+  aggregate: "sum" | "avg";
+  /** Target value: full intensity in calendars and the bar for the streak, if `streak.test` uses it. */
+  goal?: number;
+  /** Value that counts as full intensity when there is no goal. Default: the period's max. */
+  fullAt?: number;
+  streak?: { label: string; test: (value: MetricValue) => boolean };
+  get: (day: DayRecord) => MetricValue;
+};
+
+export const GROUPS = [
+  "Wellbeing",
+  "Habits",
+  "Nutrition",
+  "Money",
+  "Social",
+  "Activity",
+  "Memory",
+] as const;
+
+const logged = (v: MetricValue) => v !== null;
+
+export const BUILT_IN_METRICS: Metric[] = [
+  {
+    id: "mood",
+    label: "Mood",
+    group: "Wellbeing",
+    kind: "scale",
+    hue: "violet",
+    format: { style: "decimal" },
+    aggregate: "avg",
+    streak: { label: "Logged in a row", test: logged },
+    get: (d) => d.mood,
+  },
+  {
+    id: "energy",
+    label: "Energy",
+    group: "Wellbeing",
+    kind: "scale",
+    hue: "violet",
+    format: { style: "decimal" },
+    aggregate: "avg",
+    get: (d) => d.energy,
+  },
+  {
+    id: "gym",
+    label: "Gym",
+    group: "Habits",
+    kind: "boolean",
+    hue: "orange",
+    format: { style: "int" },
+    aggregate: "sum",
+    streak: { label: "Gym days in a row", test: (v) => v === true },
+    get: (d) => d.gym,
+  },
+  {
+    id: "coffee",
+    label: "Coffee",
+    group: "Habits",
+    kind: "count",
+    hue: "orange",
+    format: { style: "int", unit: "cups" },
+    aggregate: "sum",
+    fullAt: 4,
+    streak: { label: "Coffee-free days in a row", test: (v) => v === 0 },
+    get: (d) => d.coffeeCups,
+  },
+  {
+    id: "calories",
+    label: "Calories",
+    group: "Nutrition",
+    kind: "number",
+    hue: "aqua",
+    format: { style: "int", unit: "kcal" },
+    aggregate: "avg",
+    get: (d) => d.calories,
+  },
+  {
+    id: "protein",
+    label: "Protein",
+    group: "Nutrition",
+    kind: "number",
+    hue: "aqua",
+    format: { style: "int", unit: "g" },
+    aggregate: "avg",
+    get: (d) => d.proteinG,
+  },
+  {
+    id: "carbs",
+    label: "Carbs",
+    group: "Nutrition",
+    kind: "number",
+    hue: "aqua",
+    format: { style: "int", unit: "g" },
+    aggregate: "avg",
+    get: (d) => d.carbsG,
+  },
+  {
+    id: "fat",
+    label: "Fat",
+    group: "Nutrition",
+    kind: "number",
+    hue: "aqua",
+    format: { style: "int", unit: "g" },
+    aggregate: "avg",
+    get: (d) => d.fatG,
+  },
+  {
+    id: "money",
+    label: "Money spent",
+    group: "Money",
+    kind: "number",
+    hue: "green",
+    format: { style: "rsd" },
+    aggregate: "sum",
+    streak: { label: "No-spend days in a row", test: (v) => v === 0 },
+    get: (d) => d.moneySpentRsd,
+  },
+  {
+    id: "people",
+    label: "People seen",
+    group: "Social",
+    kind: "count",
+    hue: "magenta",
+    format: { style: "int", unit: "people" },
+    aggregate: "avg",
+    fullAt: 4,
+    // Someone picked → that count. Nobody picked but "chilled at home" answered → 0.
+    get: (d) => (d.peopleCount > 0 ? d.peopleCount : d.chilledAtHome !== null ? 0 : null),
+  },
+  {
+    id: "home",
+    label: "Chilled at home",
+    group: "Social",
+    kind: "boolean",
+    hue: "magenta",
+    format: { style: "int" },
+    aggregate: "sum",
+    get: (d) => d.chilledAtHome,
+  },
+  {
+    id: "steps",
+    label: "Steps",
+    group: "Activity",
+    kind: "number",
+    hue: "blue",
+    format: { style: "int" },
+    aggregate: "avg",
+    goal: 10_000,
+    streak: { label: "10k-step days in a row", test: (v) => typeof v === "number" && v >= 10_000 },
+    get: (d) => d.steps,
+  },
+  {
+    id: "screen",
+    label: "Screen time",
+    group: "Activity",
+    kind: "number",
+    hue: "blue",
+    format: { style: "duration" },
+    aggregate: "avg",
+    get: (d) => d.screenTimeMinutes,
+  },
+  {
+    id: "memory",
+    label: "Memory",
+    group: "Memory",
+    kind: "text",
+    hue: "yellow",
+    format: { style: "int" },
+    aggregate: "sum",
+    streak: { label: "Days written in a row", test: (v) => v === true },
+    get: (d) => (d.hasMemory ? true : null),
+  },
+];
+
+/** All metrics, in display order. Phase 4 appends custom trackers here. */
+export function getMetrics(): Metric[] {
+  return BUILT_IN_METRICS;
+}
+
+// ─── Formatting ──────────────────────────────────────────────────────────────
+
+const intFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+const decimalFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+const compactFormat = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+
+export function formatValue(format: ValueFormat, value: number, { compact = false } = {}): string {
+  switch (format.style) {
+    case "rsd":
+      return `${compact ? compactFormat.format(value) : intFormat.format(Math.round(value))} RSD`;
+    case "duration": {
+      const total = Math.round(value);
+      const h = Math.floor(total / 60);
+      const m = total % 60;
+      return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+    }
+    case "decimal":
+      return `${decimalFormat.format(value)}${format.unit ? ` ${format.unit}` : ""}`;
+    case "int":
+      return `${compact ? compactFormat.format(value) : intFormat.format(Math.round(value))}${format.unit ? ` ${format.unit}` : ""}`;
+  }
+}
+
+/** A day's value as text: "Yes", "No", "7", "2 cups", "Written", "–". */
+export function formatMetricValue(metric: Pick<Metric, "kind" | "format">, value: MetricValue): string {
+  if (value === null) return "–";
+  if (typeof value === "boolean") {
+    if (metric.kind === "text") return value ? "Written" : "–";
+    return value ? "Yes" : "No";
+  }
+  return formatValue(metric.format, value);
+}
+
+// ─── Calendar intensity ──────────────────────────────────────────────────────
+
+/** What a calendar square shows: hollow (not filled in), gray ("no" / zero), or a level 1–4. */
+export type CellState = "empty" | "no" | 1 | 2 | 3 | 4;
+
+/** The value that maps to full intensity for this metric over a set of days. */
+export function intensityReference(metric: Metric, values: MetricValue[]): number {
+  if (metric.goal) return metric.goal;
+  if (metric.fullAt) return metric.fullAt;
+  const max = Math.max(0, ...values.filter((v): v is number => typeof v === "number"));
+  return max || 1;
+}
+
+export function cellState(metric: Metric, value: MetricValue, reference: number): CellState {
+  if (value === null) return "empty";
+  if (typeof value === "boolean") return value ? 4 : "no";
+  if (metric.kind === "scale") return Math.min(4, Math.max(1, Math.ceil(value / 2.5))) as CellState;
+  if (value <= 0) return "no";
+  const ratio = value / reference;
+  return ratio <= 0.25 ? 1 : ratio <= 0.5 ? 2 : ratio <= 0.75 ? 3 : 4;
+}

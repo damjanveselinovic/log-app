@@ -5,11 +5,8 @@ import { useRouter } from "next/navigation";
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
 import { cx } from "@/lib/cx";
 import { addDays, formatDayTitle, formatLongDate, isIsoDate } from "@/lib/dates";
+import { dayHref } from "@/lib/routes";
 import type { DayState } from "./day-store";
-
-export function dayHref(date: string, today: string): string {
-  return date === today ? "/" : `/day/${date}`;
-}
 
 const navButton =
   "flex size-10 items-center justify-center rounded-full bg-fill text-accent transition active:scale-90 active:bg-fill-strong";

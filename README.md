@@ -38,7 +38,9 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 - `src/proxy.ts`: auth guard for every route (except `/login`, `/api/sync` and PWA files)
 - `src/lib/auth/`: session cookie (JWT), password and sync-token checks, login/logout actions
 - `src/lib/rate-limit.ts`: Postgres-backed rate limits (login, sync)
-- `src/lib/dates.ts`: logical day (Europe/Belgrade, day starts at 03:00)
+- `src/lib/dates.ts`: logical day (Europe/Belgrade, day starts at 03:00), weeks/months/years
+- `src/lib/metrics.ts`: **metric registry**: every chartable value (label, hue, format, streak rule); Calendar and Stats only loop over it
+- `src/lib/stats.ts`: totals, averages, streaks, chart series (pure functions)
 
 ## Conventions
 
