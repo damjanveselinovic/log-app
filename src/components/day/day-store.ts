@@ -1,5 +1,6 @@
 import {
   sumExpenses,
+  sumExpensesEur,
   toExpenseInputs,
   toWorkoutInputs,
   type ActionResult,
@@ -89,6 +90,8 @@ function applyPatch(draft: DayDraft, patch: DayPatch): DayDraft {
       ? patch.expenses.map((e) => ({
           key: newExpenseKey(),
           amountRsd: e.amountRsd,
+          // Unsaved changes stored before euro amounts existed have none.
+          amountEur: e.amountEur ?? null,
           categoryId: e.categoryId,
           note: e.note ?? "",
         }))
@@ -161,11 +164,13 @@ export class DayStore {
     }
 
     // With items, the total is their sum. Removing the last item clears the total.
+    // On a trip, the euro total too (when every item is in euros).
     const moneySpentRsd = inputs.length ? sumExpenses(inputs) : null;
+    const moneySpentEur = sumExpensesEur(inputs);
     this.setState({
-      draft: { ...this.state.draft, expenses, fields: { ...this.state.draft.fields, moneySpentRsd } },
+      draft: { ...this.state.draft, expenses, fields: { ...this.state.draft.fields, moneySpentRsd, moneySpentEur } },
     });
-    this.queue({ expenses: inputs, fields: { moneySpentRsd } }, delay);
+    this.queue({ expenses: inputs, fields: { moneySpentRsd, moneySpentEur } }, delay);
   }
 
   /** Replaces the workout. Adding the first exercise also answers "Gym" with yes. */

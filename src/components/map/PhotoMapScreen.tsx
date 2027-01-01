@@ -16,12 +16,14 @@ export function PhotoMapScreen({
   withoutLocation,
   title,
   backHref,
+  backLabel = "Back to Calendar",
   allHref,
 }: {
   photos: DayPhoto[];
   withoutLocation: number;
   title: string;
   backHref: string;
+  backLabel?: string;
   allHref: string | null;
 }) {
   const router = useRouter();
@@ -42,7 +44,7 @@ export function PhotoMapScreen({
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start gap-2 px-3 pt-[max(env(safe-area-inset-top),0.75rem)]">
         <Link
           href={backHref}
-          aria-label="Back to Calendar"
+          aria-label={backLabel}
           className={`pointer-events-auto flex size-11 shrink-0 items-center justify-center rounded-full text-accent active:scale-95 ${glass}`}
         >
           <ChevronLeftIcon size={22} />

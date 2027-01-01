@@ -5,9 +5,12 @@ import { getDb } from "@/db";
 import { requireAuth } from "@/lib/auth/server";
 import { isIsoDate, logicalDate } from "@/lib/dates";
 import { LIMITS, type ActionResult, type PersonOption, type SaveDayInput } from "@/lib/day";
+import { TRIP_LIMITS } from "@/lib/trips";
 import { InvalidChangeError, upsertExercise, upsertPerson, writeDayChanges } from "@/lib/server/day-writes";
 
 const int = (min: number, max: number) => z.number().int().min(min).max(max).nullable();
+// Euros on a trip; stored with two decimals (the server rounds to cents).
+const eur = z.number().finite().min(0).max(TRIP_LIMITS.moneyEur).nullable();
 
 const fieldsSchema = z
   .object({
@@ -20,6 +23,7 @@ const fieldsSchema = z
     energy: int(1, 10),
     coffeeCups: int(0, LIMITS.coffeeCups),
     moneySpentRsd: int(0, LIMITS.moneyRsd),
+    moneySpentEur: eur,
     chilledAtHome: z.boolean().nullable(),
     steps: int(0, LIMITS.steps),
     screenTimeMinutes: int(0, LIMITS.screenTimeMinutes),
@@ -38,6 +42,8 @@ const saveDaySchema = z
         z
           .object({
             amountRsd: z.number().int().min(0).max(LIMITS.moneyRsd),
+            // Optional: unsaved changes kept on the phone from before euros existed have none.
+            amountEur: eur.optional(),
             categoryId: z.number().int().positive().nullable(),
             note: z.string().max(LIMITS.expenseNote).nullable(),
           })
@@ -98,7 +104,11 @@ export async function saveDay(input: SaveDayInput): Promise<ActionResult> {
   }
 
   try {
-    await writeDayChanges(getDb(), parsed.data);
+    const { expenses, ...changes } = parsed.data;
+    await writeDayChanges(getDb(), {
+      ...changes,
+      ...(expenses && { expenses: expenses.map((e) => ({ ...e, amountEur: e.amountEur ?? null })) }),
+    });
     return { ok: true };
   } catch (err) {
     console.error("[saveDay]", err);

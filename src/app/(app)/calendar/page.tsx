@@ -3,7 +3,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { calendarGroups, DayValues, MonthView, YearView } from "@/components/calendar/CalendarViews";
 import { YearInPixels } from "@/components/calendar/YearInPixels";
-import { MapIcon } from "@/components/ui/icons";
+import { TripChips } from "@/components/calendar/TripChips";
+import { MapIcon, PlaneIcon } from "@/components/ui/icons";
 import { Page, PageHeader } from "@/components/ui/Page";
 import { HeatLegend } from "@/components/viz/HeatCell";
 import { PeriodControls } from "@/components/viz/PeriodControls";
@@ -11,6 +12,8 @@ import { getAppSettings } from "@/lib/data/app-settings";
 import { getDayMemory } from "@/lib/data/day";
 import { getDayRecords, getPhotoCovers, getPhotosByDay } from "@/lib/data/records";
 import { getTrackers } from "@/lib/data/trackers";
+import { getTripsInRange } from "@/lib/data/trips";
+import { isTripDay } from "@/lib/trips";
 import { eachDay, logicalDate, periodLabel, periodRange, shiftPeriod } from "@/lib/dates";
 import { getMetrics } from "@/lib/metrics";
 import { parseAnchor, parsePeriod, periodHref } from "@/lib/period-params";
@@ -27,7 +30,18 @@ type SearchParams = PageProps<"/calendar">["searchParams"];
 export default function CalendarPage({ searchParams }: PageProps<"/calendar">) {
   return (
     <Page wide>
-      <PageHeader title="Calendar" />
+      <PageHeader
+        title="Calendar"
+        action={
+          <Link
+            href="/trips"
+            className="flex h-9 items-center gap-1.5 rounded-full bg-fill px-3.5 text-subhead font-semibold text-accent active:scale-95"
+          >
+            <PlaneIcon size={16} />
+            Trips
+          </Link>
+        }
+      />
       {/* The controls need no data, so they show at once; the cards stream in below. */}
       <Suspense fallback={<ControlsSkeleton />}>
         <CalendarControls searchParams={searchParams} />
@@ -77,13 +91,14 @@ async function CalendarContent({ searchParams }: { searchParams: SearchParams })
   // The day view also loads its month, so square intensities match the month view.
   const month = periodRange("month", anchor);
   const { start, end } = view === "day" ? month : periodRange(view, anchor);
-  const [recordList, trackers, memory, settings, covers, photosByDay] = await Promise.all([
+  const [recordList, trackers, memory, settings, covers, photosByDay, trips] = await Promise.all([
     getDayRecords(start, end),
     getTrackers(),
     view === "day" ? getDayMemory(anchor) : null,
     getAppSettings(),
     view === "year" ? getPhotoCovers(start, end) : null,
     view === "month" ? getPhotosByDay(start, end) : null,
+    getTripsInRange(start, end),
   ]);
   const records = toRecordMap(recordList);
   const metrics = getMetrics(trackers, settings.goals);
@@ -91,14 +106,17 @@ async function CalendarContent({ searchParams }: { searchParams: SearchParams })
 
   if (view === "day") {
     return (
-      <DayValues
-        metrics={metrics}
-        records={records}
-        date={anchor}
-        today={today}
-        monthRecordsDates={eachDay(month.start, month.end)}
-        memory={memory}
-      />
+      <>
+        <TripChips trips={trips.filter((t) => isTripDay(t, anchor))} today={today} />
+        <DayValues
+          metrics={metrics}
+          records={records}
+          date={anchor}
+          today={today}
+          monthRecordsDates={eachDay(month.start, month.end)}
+          memory={memory}
+        />
+      </>
     );
   }
 
@@ -124,12 +142,16 @@ async function CalendarContent({ searchParams }: { searchParams: SearchParams })
 
   return view === "month" ? (
     <>
-      {memoryGroup && <MonthView {...viewProps} groups={[memoryGroup]} photosByDay={photosByDay ?? {}} action={mapLink} />}
+      <TripChips trips={trips} today={today} />
+      {memoryGroup && (
+        <MonthView {...viewProps} groups={[memoryGroup]} photosByDay={photosByDay ?? {}} action={mapLink} trips={trips} />
+      )}
       {legend}
       <MonthView {...viewProps} groups={rest} photosByDay={{}} />
     </>
   ) : (
     <>
+      <TripChips trips={trips} today={today} />
       {memoryGroup && <YearView {...viewProps} groups={[memoryGroup]} action={mapLink} />}
       {mood && covers && (
         <YearInPixels year={Number(start.slice(0, 4))} today={today} records={records} covers={covers} mood={mood} />

@@ -28,6 +28,8 @@ import {
 } from "@/lib/day";
 import { photoJson, photoRelationColumns, toDayPhoto } from "@/lib/data/photo-rows";
 import type { DayPhoto } from "@/lib/photos";
+import { getTripsAround } from "@/lib/data/trips";
+import { isTripDay, RECAP_FRESH_DAYS, type Trip } from "@/lib/trips";
 
 export type DayEditorData = {
   draft: DayDraft;
@@ -38,6 +40,10 @@ export type DayEditorData = {
   /** The day's photos, oldest first. */
   photos: DayPhoto[];
   syncedAt: string | null;
+  /** The trip this day belongs to. */
+  trip: Trip | null;
+  /** Trips that ended in the week before this day (their recap is offered on Today). */
+  recentTrips: Trip[];
 };
 
 /**
@@ -80,7 +86,7 @@ export async function getDayEditorData(date: string): Promise<DayEditorData> {
   await requireAuth();
   const db = getDb();
 
-  const [day, peopleRows, categoryRows, exerciseOptions, trackerDefs] = await Promise.all([
+  const [day, peopleRows, categoryRows, exerciseOptions, trackerDefs, nearbyTrips] = await Promise.all([
     db.query.days.findFirst({
       where: eq(days.date, date),
       with: {
@@ -112,6 +118,7 @@ export async function getDayEditorData(date: string): Promise<DayEditorData> {
       .orderBy(asc(expenseCategories.sortOrder), asc(expenseCategories.name)),
     getExerciseOptions(date),
     getTrackers(),
+    getTripsAround(date, RECAP_FRESH_DAYS),
   ]);
 
   const fields: DayFields = day
@@ -125,6 +132,7 @@ export async function getDayEditorData(date: string): Promise<DayEditorData> {
         energy: day.energy,
         coffeeCups: day.coffeeCups,
         moneySpentRsd: day.moneySpentRsd,
+        moneySpentEur: day.moneySpentEur,
         chilledAtHome: day.chilledAtHome,
         steps: day.steps,
         screenTimeMinutes: day.screenTimeMinutes,
@@ -146,6 +154,7 @@ export async function getDayEditorData(date: string): Promise<DayEditorData> {
         day?.expenses.map((e) => ({
           key: `db-${e.id}`,
           amountRsd: e.amountRsd,
+          amountEur: e.amountEur,
           categoryId: e.categoryId,
           note: e.note ?? "",
         })) ?? [],
@@ -163,6 +172,8 @@ export async function getDayEditorData(date: string): Promise<DayEditorData> {
     trackers: trackerDefs,
     photos: day?.photos.map((p) => toDayPhoto(p, date)) ?? [],
     syncedAt: day?.syncedAt?.toISOString() ?? null,
+    trip: nearbyTrips.find((t) => isTripDay(t, date)) ?? null,
+    recentTrips: nearbyTrips.filter((t) => t.endDate < date),
   };
 }
 

@@ -58,6 +58,11 @@ export const days = pgTable(
 
     /** Total spent. When expense items exist it is kept equal to their sum. */
     moneySpentRsd: integer(),
+    /**
+     * The same total as entered in euros on a trip (moneySpentRsd then holds its
+     * dinar value at the trip's rate). NULL when it was entered in dinars.
+     */
+    moneySpentEur: numeric({ precision: 12, scale: 2, mode: "number" }),
 
     chilledAtHome: boolean(),
 
@@ -79,6 +84,7 @@ export const days = pgTable(
     check("days_carbs_nonneg", sql`${t.carbsG} >= 0`),
     check("days_fat_nonneg", sql`${t.fatG} >= 0`),
     check("days_money_nonneg", sql`${t.moneySpentRsd} >= 0`),
+    check("days_money_eur_nonneg", sql`${t.moneySpentEur} >= 0`),
     check("days_steps_nonneg", sql`${t.steps} >= 0`),
     check("days_screen_time_range", sql`${t.screenTimeMinutes} between 0 and 1440`),
   ],
@@ -168,7 +174,10 @@ export const expenses = pgTable(
     dayId: integer()
       .notNull()
       .references(() => days.id, { onDelete: "cascade" }),
+    /** Always set: what stats count. For a euro amount, its dinar value at the trip's rate. */
     amountRsd: integer().notNull(),
+    /** The amount as entered in euros on a trip; NULL when entered in dinars. */
+    amountEur: numeric({ precision: 12, scale: 2, mode: "number" }),
     categoryId: integer().references(() => expenseCategories.id, { onDelete: "set null" }),
     note: text(),
     sortOrder: integer().default(0).notNull(),
@@ -177,6 +186,31 @@ export const expenses = pgTable(
   (t) => [
     index("expenses_day_idx").on(t.dayId),
     check("expenses_amount_nonneg", sql`${t.amountRsd} >= 0`),
+    check("expenses_amount_eur_nonneg", sql`${t.amountEur} >= 0`),
+  ],
+);
+
+// ─── Trips ───────────────────────────────────────────────────────────────────
+
+/**
+ * A trip: a name and a date range (inclusive, logical days; trips may be in the
+ * future and never overlap). With a rate, money on its days is entered in euros.
+ */
+export const trips = pgTable(
+  "trips",
+  {
+    id: serial().primaryKey(),
+    name: text().notNull(),
+    startDate: date({ mode: "string" }).notNull(),
+    endDate: date({ mode: "string" }).notNull(),
+    /** Dinars for 1 euro on this trip. NULL = money stays in dinars. */
+    eurRate: numeric({ precision: 10, scale: 4, mode: "number" }),
+    ...timestamps,
+  },
+  (t) => [
+    index("trips_dates_idx").on(t.startDate, t.endDate),
+    check("trips_dates_order", sql`${t.endDate} >= ${t.startDate}`),
+    check("trips_rate_positive", sql`${t.eurRate} > 0`),
   ],
 );
 
@@ -390,6 +424,7 @@ export type Day = typeof days.$inferSelect;
 export type Person = typeof people.$inferSelect;
 export type ExpenseCategory = typeof expenseCategories.$inferSelect;
 export type Expense = typeof expenses.$inferSelect;
+export type TripRow = typeof trips.$inferSelect;
 export type Tracker = typeof trackers.$inferSelect;
 export type TrackerOption = typeof trackerOptions.$inferSelect;
 export type TrackerValue = typeof trackerValues.$inferSelect;

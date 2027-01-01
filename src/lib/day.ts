@@ -13,6 +13,8 @@ export type DayFields = {
   energy: number | null;
   coffeeCups: number | null;
   moneySpentRsd: number | null;
+  /** The total as entered in euros on a trip (moneySpentRsd is then its dinar value). */
+  moneySpentEur: number | null;
   chilledAtHome: boolean | null;
   steps: number | null;
   screenTimeMinutes: number | null;
@@ -29,6 +31,7 @@ export const EMPTY_FIELDS: DayFields = {
   energy: null,
   coffeeCups: null,
   moneySpentRsd: null,
+  moneySpentEur: null,
   chilledAtHome: null,
   steps: null,
   screenTimeMinutes: null,
@@ -153,6 +156,8 @@ export const TRACKER_TYPES: { value: TrackerType; label: string; hint: string }[
 /** An expense item as stored / sent to the server. */
 export type ExpenseInput = {
   amountRsd: number;
+  /** Set when entered in euros on a trip; amountRsd is then its dinar value. */
+  amountEur: number | null;
   categoryId: number | null;
   note: string | null;
 };
@@ -161,6 +166,7 @@ export type ExpenseInput = {
 export type ExpenseDraft = {
   key: string;
   amountRsd: number | null;
+  amountEur: number | null;
   categoryId: number | null;
   note: string;
 };
@@ -197,12 +203,19 @@ export function sumExpenses(items: { amountRsd: number | null }[]): number {
   return items.reduce((total, item) => total + (item.amountRsd ?? 0), 0);
 }
 
+/** The euro total of items, or null unless every item was entered in euros. */
+export function sumExpensesEur(items: { amountEur: number | null }[]): number | null {
+  if (!items.length || items.some((item) => item.amountEur === null)) return null;
+  return Math.round(items.reduce((total, item) => total + (item.amountEur ?? 0) * 100, 0)) / 100;
+}
+
 /** Items that are complete enough to save. */
 export function toExpenseInputs(items: ExpenseDraft[]): ExpenseInput[] {
   return items
     .filter((item) => item.amountRsd !== null)
     .map((item) => ({
       amountRsd: item.amountRsd as number,
+      amountEur: item.amountEur,
       categoryId: item.categoryId,
       note: item.note.trim() || null,
     }));

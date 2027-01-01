@@ -103,7 +103,11 @@ it isn't applied; revisit when drizzle-kit 1.0 is stable.
 - `src/lib/client/photo-location.ts`: save a location, current position, last place chosen
 - `src/components/map/`: photo map (thumbnail pins, clustering) and the place picker; MapLibre GL loaded only when a map opens
 - `src/lib/client/map/style.ts`: the Apple-Maps-like light and dark map styles on OpenFreeMap vector tiles (no API key)
-- `src/app/(app)/map`: "View on map" (`?view=month|year&date=…` or `?view=all`)
+- `src/app/(app)/map`: "View on map" (`?view=month|year&date=…`, `?trip=…` or `?view=all`)
+- `src/lib/trips.ts`, `src/lib/data/trips.ts`, `src/lib/actions/trips.ts`, `src/lib/server/trip-writes.ts`: trips (dates, euro rate, no overlaps) and their recap data
+- `src/app/(app)/trips`, `src/components/trips/`: trip list and form (Calendar → Trips), the recap story (`/trips/[id]/recap`) and the "recap is ready" card on Today
+- `src/components/story/`: the full-screen story player (progress bars, tap/swipe/hold, keys) and slide building blocks; loaded only when a story opens, shared with Log Wrapped
+- `src/components/calendar/TripChips.tsx`: trips in the Calendar (trip days are also marked under the Memory month)
 - `scripts/copy-map-worker.mjs`: copies MapLibre's web worker to `public/vendor/` before dev and build (not committed)
 - `src/components/calendar/MemoryMonthGrid.tsx`: the Memory month with photo thumbnails
 - `src/components/ui/Duration.tsx`, `DurationInput.tsx`: screen time as "5h 49m" with small units, and its input
@@ -128,6 +132,7 @@ it isn't applied; revisit when drizzle-kit 1.0 is stable.
 - Every Server Action, data loader and Route Handler re-checks auth; the proxy is only the first gate.
 - Custom trackers become metrics (`trackerMetric` in `src/lib/metrics.ts`), so Calendar and Stats need no changes for them.
 - Photos are compressed to JPEG on the device (max 1600 px, plus a 192 px square thumbnail) before upload; the server only accepts JPEG. Up to 12 per day.
+- On a trip with a rate, money is entered in euros and stored twice: `amount_eur` / `money_spent_eur` as entered and `amount_rsd` / `money_spent_rsd` at the trip's rate, so stats stay in RSD. The server converts with the rate it has; changing a trip's rate (or dates) recalculates the dinar values of its euro amounts. Deleting a trip keeps both amounts.
 - Stored photos carry no metadata. Capture time (camera wall-clock, no time zone) and location live in `day_photos` (`taken_at`, `lat`, `lng`, `location_source`: photo / device / map).
 
 ## Credits
@@ -135,3 +140,4 @@ it isn't applied; revisit when drizzle-kit 1.0 is stable.
 - Avatar art: "Lorelei" by Lisa Wischofsky (CC0), via DiceBear (MIT)
 - Maps: MapLibre GL JS (BSD-3-Clause); tiles and fonts from OpenFreeMap; map data © OpenMapTiles, © OpenStreetMap contributors (shown in the map's "i" button)
 - EXIF reading: exifr (MIT)
+- Plane icon: path from Lucide (ISC)

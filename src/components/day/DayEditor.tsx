@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { TripRecapCards } from "@/components/trips/TripRecapCard";
 import { ErrorToast } from "@/components/ui/Toast";
 import { saveDay } from "@/lib/actions/day";
 import type { DayEditorData } from "@/lib/data/day";
@@ -90,14 +91,15 @@ export function DayEditor({
 
   return (
     <>
-      <DayHeader date={date} today={today} save={state} avatar={avatar} />
+      <DayHeader date={date} today={today} save={state} avatar={avatar} trip={data.trip} />
+      {date === today && data.recentTrips.length > 0 && <TripRecapCards trips={data.recentTrips} today={today} />}
 
       <ActivityRings fields={draft.fields} goals={goals} />
 
       <MoodSection fields={draft.fields} store={store} />
       <HabitsSection fields={draft.fields} store={store} workout={draft.workout} onOpenWorkout={openWorkout} />
       <NutritionSection fields={draft.fields} store={store} />
-      <MoneySection draft={draft} store={store} categories={data.categories} />
+      <MoneySection draft={draft} store={store} categories={data.categories} trip={data.trip} />
       <SocialSection draft={draft} store={store} initialPeople={data.people} />
       <ActivitySection fields={draft.fields} store={store} syncedAt={data.syncedAt} />
       <TrackersSection trackers={data.trackers} values={draft.trackers} store={store} />

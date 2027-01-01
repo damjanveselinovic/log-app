@@ -10,6 +10,7 @@ import {
   people,
   trackerOptions,
   trackers,
+  trips,
   workoutExercises,
   workoutSets,
 } from "@/db/schema";
@@ -26,7 +27,7 @@ import { formatSet } from "@/lib/day";
 type ExportValue = boolean | number | string | string[] | null;
 
 export async function buildExport(db: Db) {
-  const [dayRows, peopleRows, categoryRows, exerciseRows, trackerRows, optionRows] = await Promise.all([
+  const [dayRows, peopleRows, categoryRows, exerciseRows, trackerRows, optionRows, tripRows] = await Promise.all([
     db.query.days.findMany({
       orderBy: [asc(days.date)],
       with: {
@@ -45,6 +46,7 @@ export async function buildExport(db: Db) {
     db.select().from(exercises).orderBy(asc(exercises.name)),
     db.select().from(trackers).orderBy(asc(trackers.sortOrder), asc(trackers.id)),
     db.select().from(trackerOptions).orderBy(asc(trackerOptions.sortOrder), asc(trackerOptions.id)),
+    db.select().from(trips).orderBy(asc(trips.startDate)),
   ]);
 
   const personName = new Map(peopleRows.map((p) => [p.id, p.name]));
@@ -70,8 +72,11 @@ export async function buildExport(db: Db) {
       carbsG: d.carbsG,
       fatG: d.fatG,
       moneySpentRsd: d.moneySpentRsd,
+      moneySpentEur: d.moneySpentEur,
+      trip: tripRows.find((t) => d.date >= t.startDate && d.date <= t.endDate)?.name ?? null,
       expenses: d.expenses.map((e) => ({
         amountRsd: e.amountRsd,
+        amountEur: e.amountEur,
         category: e.categoryId ? (categoryName.get(e.categoryId) ?? null) : null,
         note: e.note,
       })),
@@ -98,7 +103,7 @@ export async function buildExport(db: Db) {
 
   return {
     app: "Log",
-    formatVersion: 3,
+    formatVersion: 4,
     exportedAt: new Date().toISOString(),
     trackers: trackerRows.map((t) => ({
       id: t.id,
@@ -115,6 +120,7 @@ export async function buildExport(db: Db) {
     people: peopleRows.map((p) => ({ name: p.name, hidden: p.archived })),
     expenseCategories: categoryRows.map((c) => ({ name: c.name, color: c.color, hidden: c.archived })),
     exercises: exerciseRows.map((e) => ({ name: e.name, hidden: e.archived })),
+    trips: tripRows.map((t) => ({ name: t.name, startDate: t.startDate, endDate: t.endDate, eurRate: t.eurRate })),
     days: exportedDays,
   };
 }
@@ -156,7 +162,9 @@ export function toCsv(data: ExportData): string {
     "carbs_g",
     "fat_g",
     "money_spent_rsd",
+    "money_spent_eur",
     "expense_items",
+    "trip",
     "people",
     "chilled_at_home",
     "steps",
@@ -179,7 +187,11 @@ export function toCsv(data: ExportData): string {
     d.carbsG,
     d.fatG,
     d.moneySpentRsd,
-    d.expenses.map((e) => [`${e.amountRsd} RSD`, e.category, e.note].filter(Boolean).join(" ")).join(" | ") || null,
+    d.moneySpentEur,
+    d.expenses
+      .map((e) => [e.amountEur !== null ? `${e.amountEur} EUR (${e.amountRsd} RSD)` : `${e.amountRsd} RSD`, e.category, e.note].filter(Boolean).join(" "))
+      .join(" | ") || null,
+    d.trip,
     d.people.length ? d.people : null,
     d.chilledAtHome,
     d.steps,

@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, PlaneIcon } from "@/components/ui/icons";
 import { cx } from "@/lib/cx";
 import { addDays, formatDayTitle, formatLongDate, isIsoDate } from "@/lib/dates";
 import { dayHref } from "@/lib/routes";
+import { tripDayNumber, tripLength, type Trip } from "@/lib/trips";
 import type { DayState } from "./day-store";
 
 const navButton =
@@ -19,11 +20,14 @@ export function DayHeader({
   today,
   save,
   avatar,
+  trip,
 }: {
   date: string;
   today: string;
   save: Pick<DayState, "status" | "savedAt">;
   avatar: AvatarBadge;
+  /** The trip this day belongs to. */
+  trip: Trip | null;
 }) {
   const router = useRouter();
   const isToday = date >= today;
@@ -92,6 +96,18 @@ export function DayHeader({
           )}
         </nav>
       </div>
+
+      {trip && (
+        <Link
+          href={`/trips/${trip.id}`}
+          className="mt-2 inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full bg-fill px-3 py-1 text-subhead font-medium text-accent active:opacity-60"
+        >
+          <PlaneIcon size={15} className="shrink-0" />
+          <span className="min-w-0 break-words">
+            {trip.name} · Day {tripDayNumber(trip, date)} of {tripLength(trip)}
+          </span>
+        </Link>
+      )}
     </header>
   );
 }

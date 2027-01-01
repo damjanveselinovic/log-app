@@ -3,18 +3,21 @@
  * check auth and validate input first. Kept free of Next.js imports so the
  * logic can be exercised from scripts.
  */
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db";
-import { dayPeople, dayPhotos, days, expenses, people, trackerOptions, trackers, trackerValues } from "@/db/schema";
+import { dayPeople, dayPhotos, days, expenses, people, trackerOptions, trackers, trackerValues, trips } from "@/db/schema";
 import {
   LIMITS,
+  sumExpenses,
+  sumExpensesEur,
   type DayFields,
   type ExpenseInput,
   type PersonOption,
   type TrackerValue,
   type WorkoutInput,
 } from "@/lib/day";
+import { eurToRsd, roundCents } from "@/lib/trips";
 import { PHOTOS_PER_DAY, type LocationSource, type PhotoLocation } from "@/lib/photos";
 
 export type DayChanges = {
@@ -120,6 +123,16 @@ function replaceWorkout(db: Db, dayId: number, workout: WorkoutInput[]) {
   `);
 }
 
+/** Dinars for 1 euro on the trip that includes `date`, or null (no trip, or no rate). */
+async function tripRateOn(db: Db, date: string): Promise<number | null> {
+  const [row] = await db
+    .select({ rate: trips.eurRate })
+    .from(trips)
+    .where(and(lte(trips.startDate, date), gte(trips.endDate, date)))
+    .limit(1);
+  return row?.rate ?? null;
+}
+
 /**
  * Applies changes to one day. Creates the day if needed (never twice: `date` is
  * unique and this is an upsert). Lists replace what is stored. Everything after
@@ -128,13 +141,38 @@ function replaceWorkout(db: Db, dayId: number, workout: WorkoutInput[]) {
  * Idempotent, so a failed save can safely be retried.
  */
 export async function writeDayChanges(db: Db, changes: DayChanges): Promise<{ dayId: number }> {
-  const { date, fields = {}, peopleIds, expenses: items, workout, trackers: trackerChanges, syncedAt } = changes;
-  // Validate tracker values before touching anything.
-  const trackerWrites = trackerChanges ? await trackerRows(db, trackerChanges) : [];
+  const { date, fields = {}, peopleIds, expenses: rawItems, workout, trackers: trackerChanges, syncedAt } = changes;
+  const { moneySpentRsd: manualRsd, moneySpentEur: manualEur, ...otherFields } = fields;
+  const moneyTouched = "moneySpentRsd" in fields || "moneySpentEur" in fields;
+  const hasEuros = (manualEur ?? null) !== null || !!rawItems?.some((item) => (item.amountEur ?? null) !== null);
+
+  // Validate tracker values (and find the trip's rate for euro amounts) before touching anything.
+  const [trackerWrites, rate] = await Promise.all([
+    trackerChanges ? trackerRows(db, trackerChanges) : [],
+    hasEuros ? tripRateOn(db, date) : null,
+  ]);
+
+  // A euro amount is stored with its dinar value at the trip's rate, the server's
+  // (so a page open since the rate changed can't store the old one). Without a
+  // rate (the trip was removed or changed), the dinar value sent is kept.
+  const money = (eur: number | null | undefined, rsd: number | null) => {
+    if (eur === null || eur === undefined) return { eur: null, rsd };
+    const cents = roundCents(eur);
+    return { eur: cents, rsd: rate ? eurToRsd(cents, rate) : rsd };
+  };
+  const items = rawItems?.map((item) => {
+    const { eur, rsd } = money(item.amountEur, item.amountRsd);
+    return { ...item, amountEur: eur, amountRsd: rsd ?? item.amountRsd };
+  });
+  // A total typed without items. Entering it in dinars clears the euro amount.
+  const manual = money(manualEur, manualRsd ?? null);
 
   // With items, the total is derived from them and written together with them.
-  const { moneySpentRsd: manualTotal, ...otherFields } = fields;
-  const dayFields = { ...(items ? otherFields : fields), ...(syncedAt && { syncedAt }) };
+  const dayFields = {
+    ...otherFields,
+    ...(!items && moneyTouched && { moneySpentRsd: manual.rsd, moneySpentEur: manual.eur }),
+    ...(syncedAt && { syncedAt }),
+  };
 
   const [{ id: dayId }] = await db
     .insert(days)
@@ -157,11 +195,13 @@ export async function writeDayChanges(db: Db, changes: DayChanges): Promise<{ da
     if (items.length) {
       ops.push(db.insert(expenses).values(items.map((item, i) => ({ ...item, dayId, sortOrder: i }))));
     }
-    const total = items.length
-      ? items.reduce((sum, item) => sum + item.amountRsd, 0)
-      : (manualTotal ?? null);
+    const total = items.length ? sumExpenses(items) : manual.rsd;
+    const totalEur = items.length ? sumExpensesEur(items) : manual.eur;
     ops.push(
-      db.update(days).set({ moneySpentRsd: total, updatedAt: new Date() }).where(eq(days.id, dayId)),
+      db
+        .update(days)
+        .set({ moneySpentRsd: total, moneySpentEur: totalEur, updatedAt: new Date() })
+        .where(eq(days.id, dayId)),
     );
   }
 

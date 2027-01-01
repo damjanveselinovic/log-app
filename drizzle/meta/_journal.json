@@ -36,6 +36,13 @@
       "when": 1798839554685,
       "tag": "0004_photo_location",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798844355692,
+      "tag": "0005_trips",
+      "breakpoints": true
     }
   ]
 }

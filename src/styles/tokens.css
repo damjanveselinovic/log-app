@@ -104,6 +104,14 @@
   --page-wide-max-width: 64rem; /* Calendar & Stats on laptop: two card columns */
   --nav-height: 3.5rem;
   --tap-min: 2.75rem; /* 44pt, HIG minimum touch target */
+
+  /* Recap buttons and cards: chart hues darkened so white text stays readable in both themes. */
+  --gradient-recap: linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--hue-violet) 88%, #000),
+    color-mix(in oklab, var(--hue-magenta) 76%, #000) 55%,
+    color-mix(in oklab, var(--hue-orange) 80%, #000)
+  );
 }
 
 /*

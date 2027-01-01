@@ -18,6 +18,8 @@ export const NAV_ITEMS: NavItem[] = [
 
 function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/" || pathname.startsWith("/day/");
+  // Trips and the photo map are opened from the Calendar.
+  if (href === "/calendar" && (pathname.startsWith("/trips") || pathname === "/map")) return true;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 

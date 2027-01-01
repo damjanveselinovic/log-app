@@ -61,8 +61,9 @@
 }
 
 /* Map controls (the attribution "i") sit above whatever covers the bottom of the
-   screen: the tab bar, a note, the picker's hint. Set --map-controls-bottom on a parent. */
-.maplibregl-ctrl-bottom-left,
-.maplibregl-ctrl-bottom-right {
+   screen: the tab bar, a note, the picker's hint. Set --map-controls-bottom on a parent.
+   Scoped to .maplibregl-map so it wins over MapLibre's own CSS, whichever loads last. */
+.maplibregl-map .maplibregl-ctrl-bottom-left,
+.maplibregl-map .maplibregl-ctrl-bottom-right {
   bottom: var(--map-controls-bottom, 0px);
 }

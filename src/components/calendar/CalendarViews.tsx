@@ -21,6 +21,7 @@ import {
 import { periodHref } from "@/lib/period-params";
 import type { DayPhoto } from "@/lib/photos";
 import { dayHref } from "@/lib/routes";
+import { isTripDay, type Trip } from "@/lib/trips";
 import { summarize, valueOn, type RecordMap } from "@/lib/stats";
 
 type ViewProps = { metrics: Metric[]; records: RecordMap; start: string; end: string; today: string };
@@ -88,10 +89,16 @@ function GroupCards({
 
 // ─── Month: a mini calendar per metric ───────────────────────────────────────
 
-type MonthProps = ViewProps & { groups: Group[]; photosByDay: Record<string, DayPhoto[]>; action?: ReactNode };
+type MonthProps = ViewProps & {
+  groups: Group[];
+  photosByDay: Record<string, DayPhoto[]>;
+  action?: ReactNode;
+  /** Trips in the month: marked under their days in the Memory calendar. */
+  trips?: Trip[];
+};
 
 /** Month cards for the given groups. The Memory calendar shows photo thumbnails. */
-export function MonthView({ groups, records, start, end, today, photosByDay, action }: MonthProps) {
+export function MonthView({ groups, records, start, end, today, photosByDay, action, trips = [] }: MonthProps) {
   const dates = eachDay(start, end);
   return (
     <GroupCards
@@ -106,6 +113,7 @@ export function MonthView({ groups, records, start, end, today, photosByDay, act
                 offset={weekdayIndex(start)}
                 days={dates.map((date) => {
                   const future = date > today;
+                  const trip = trips.find((t) => isTripDay(t, date));
                   return {
                     date,
                     label: formatDayMonth(date),
@@ -113,6 +121,7 @@ export function MonthView({ groups, records, start, end, today, photosByDay, act
                     photos: photosByDay[date] ?? [],
                     future,
                     isToday: date === today,
+                    trip: trip ? { name: trip.name, start: date === trip.startDate, end: date === trip.endDate } : null,
                   };
                 })}
               />
