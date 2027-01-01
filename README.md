@@ -102,7 +102,7 @@ it isn't applied; revisit when drizzle-kit 1.0 is stable.
 - `src/lib/server/photo-store.ts`: photo storage (private Vercel Blob; `.data/photos` in local development)
 - `src/app/api/export/[format]`: JSON / CSV export (`/api/export/json`, `/api/export/csv`)
 - `src/lib/settings.ts`, `src/lib/data/app-settings.ts`, `src/lib/actions/app-settings.ts`: goals and avatar (`app_settings` table)
-- `src/lib/avatar.ts`: avatar drawing with DiceBear ("Avataaars" by Pablo Stanley), fully local
+- `src/lib/avatar.ts`: avatar drawing with DiceBear ("Lorelei" by Lisa Wischofsky, CC0), fully local
 - `src/lib/insights.ts`: weekly recap and insights for Stats (comparisons need 5+ days per side; never worded as causes)
 - `src/lib/achievements.ts` + `src/components/achievements/`: achievements computed from your logs, with original badge artwork
 - `src/components/calendar/YearInPixels.tsx`: Year in Pixels (Calendar → Year)

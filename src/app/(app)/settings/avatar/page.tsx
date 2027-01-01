@@ -7,11 +7,11 @@ export default function AvatarPage() {
   return (
     <Page>
       <PageHeader title="Avatar" back={{ href: "/settings", label: "Settings" }} />
-      <Suspense fallback={<div className="mx-auto size-40 animate-fade rounded-full bg-fill" />}>
+      <Suspense fallback={<div className="mb-4 size-28 animate-fade rounded-full bg-fill" />}>
         <Avatar />
       </Suspense>
       <p className="px-4 pb-8 text-center text-caption text-label-3">
-        Avatar art: “Avataaars” by Pablo Stanley, drawn locally with DiceBear.
+        Avatar art: “Lorelei” by Lisa Wischofsky (CC0), drawn on this device with DiceBear.
       </p>
     </Page>
   );

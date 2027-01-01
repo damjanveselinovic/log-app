@@ -1,80 +1,88 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card, Section } from "@/components/ui/Card";
 import { CheckIcon } from "@/components/ui/icons";
 import { saveAvatar } from "@/lib/actions/app-settings";
-import { AVATAR_CHOICES, avatarDataUri, partLabel } from "@/lib/avatar";
+import { AVATAR_CHOICES, avatarDataUri } from "@/lib/avatar";
 import { cx } from "@/lib/cx";
 import { AVATAR_BACKGROUNDS, type AvatarConfig } from "@/lib/settings";
 
 type Part = keyof AvatarConfig;
-
-/** Tops drawn in the hat color instead of the hair color. */
-const HEADWEAR = new Set(["hat", "hijab", "turban", "winterHat02", "winterHat03", "winterHat04", "winterHat1"]);
-
-type Category = {
-  id: string;
-  label: string;
-  /** Style pickers (thumbnails) and color pickers (swatches) shown for this category. */
-  pick: (c: AvatarConfig) => { part: Part; title: string; kind: "style" | "color" | "background" }[];
-  /** Zoom thumbnails onto the face for small features. */
-  zoom?: boolean;
-};
+type Picker = { part: Part; title: string; kind: "style" | "color" | "background"; footer?: string };
+type Category = { id: string; label: string; pick: (c: AvatarConfig) => Picker[] };
 
 const CATEGORIES: Category[] = [
-  { id: "skin", label: "Skin", pick: () => [{ part: "skin", title: "Skin tone", kind: "color" }] },
+  {
+    id: "face",
+    label: "Face",
+    pick: () => [
+      { part: "skin", title: "Skin tone", kind: "color" },
+      { part: "head", title: "Face shape", kind: "style" },
+      { part: "freckles", title: "Freckles", kind: "style" },
+    ],
+  },
   {
     id: "hair",
     label: "Hair",
-    pick: (c) => [
-      { part: "top", title: "Style", kind: "style" },
-      ...(c.top === "none"
-        ? []
-        : HEADWEAR.has(c.top)
-          ? [{ part: "hatColor" as Part, title: "Color", kind: "color" as const }]
-          : [{ part: "hairColor" as Part, title: "Color", kind: "color" as const }]),
+    pick: () => [
+      { part: "hair", title: "Style", kind: "style" },
+      { part: "hairColor", title: "Color", kind: "color" },
+      { part: "flowers", title: "Flowers", kind: "style" },
     ],
   },
-  { id: "eyes", label: "Eyes", zoom: true, pick: () => [{ part: "eyes", title: "Eyes", kind: "style" }] },
-  { id: "eyebrows", label: "Eyebrows", zoom: true, pick: () => [{ part: "eyebrows", title: "Eyebrows", kind: "style" }] },
-  { id: "mouth", label: "Mouth", zoom: true, pick: () => [{ part: "mouth", title: "Mouth", kind: "style" }] },
+  { id: "eyes", label: "Eyes", pick: () => [{ part: "eyes", title: "Eyes", kind: "style" }] },
+  { id: "eyebrows", label: "Brows", pick: () => [{ part: "eyebrows", title: "Eyebrows", kind: "style" }] },
+  { id: "nose", label: "Nose", pick: () => [{ part: "nose", title: "Nose", kind: "style" }] },
+  { id: "mouth", label: "Mouth", pick: () => [{ part: "mouth", title: "Mouth", kind: "style" }] },
   {
     id: "glasses",
     label: "Glasses",
-    zoom: true,
     pick: (c) => [
       { part: "glasses", title: "Glasses", kind: "style" },
-      ...(c.glasses === "none" ? [] : [{ part: "glassesColor" as Part, title: "Frame color", kind: "color" as const }]),
+      ...(c.glasses === "none" ? [] : [{ part: "glassesColor", title: "Frame color", kind: "color" } as Picker]),
     ],
   },
   {
-    id: "facialHair",
-    label: "Facial hair",
-    zoom: true,
-    pick: (c) => [
-      { part: "facialHair", title: "Facial hair", kind: "style" },
-      ...(c.facialHair === "none" ? [] : [{ part: "facialHairColor" as Part, title: "Color", kind: "color" as const }]),
-    ],
+    id: "beard",
+    label: "Beard",
+    pick: () => [{ part: "beard", title: "Beard", kind: "style", footer: "A beard takes your hair color." }],
   },
   {
-    id: "clothes",
-    label: "Clothes",
+    id: "earrings",
+    label: "Earrings",
     pick: (c) => [
-      { part: "clothes", title: "Clothes", kind: "style" },
-      { part: "clothesColor", title: "Color", kind: "color" },
-      ...(c.clothes === "graphicShirt" ? [{ part: "clothesGraphic" as Part, title: "Print", kind: "style" as const }] : []),
+      { part: "earrings", title: "Earrings", kind: "style" },
+      ...(c.earrings === "none" ? [] : [{ part: "earringsColor", title: "Color", kind: "color" } as Picker]),
     ],
   },
   { id: "background", label: "Background", pick: () => [{ part: "background", title: "Background", kind: "background" }] },
 ];
 
+/**
+ * Thumbnails of small features zoom onto them: scale, then the point (in % of
+ * the image) that ends up in the middle of the circle.
+ */
+const FOCUS: Partial<Record<Part, { scale: number; x: number; y: number }>> = {
+  eyes: { scale: 1.75, x: 56, y: 50 },
+  eyebrows: { scale: 1.75, x: 56, y: 46 },
+  glasses: { scale: 1.65, x: 56, y: 50 },
+  nose: { scale: 1.9, x: 56, y: 56 },
+  mouth: { scale: 1.75, x: 55, y: 60 },
+  freckles: { scale: 1.75, x: 56, y: 54 },
+  beard: { scale: 1.3, x: 54, y: 62 },
+  earrings: { scale: 1.5, x: 46, y: 60 },
+  flowers: { scale: 1.45, x: 44, y: 44 },
+};
+
 const gradient = (key: string) => {
   const bg = AVATAR_BACKGROUNDS[key];
   return bg ? `linear-gradient(160deg, ${bg.from}, ${bg.to})` : undefined;
 };
+
+const pickOne = <T,>(options: readonly T[]) => options[Math.floor(Math.random() * options.length)];
 
 export function AvatarEditor({ initial }: { initial: AvatarConfig }) {
   const router = useRouter();
@@ -82,6 +90,7 @@ export function AvatarEditor({ initial }: { initial: AvatarConfig }) {
   const [categoryId, setCategoryId] = useState("hair");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sentinel, stuck] = useStuck();
 
   const category = CATEGORIES.find((c) => c.id === categoryId) ?? CATEGORIES[0];
   const preview = useMemo(() => avatarDataUri(config), [config]);
@@ -104,77 +113,89 @@ export function AvatarEditor({ initial }: { initial: AvatarConfig }) {
   };
 
   const shuffle = () => {
-    const any = (part: Part) => {
-      const options = AVATAR_CHOICES[part];
-      return options[Math.floor(Math.random() * options.length)];
-    };
     setConfig((c) => {
       const next = { ...c };
-      for (const part of Object.keys(AVATAR_CHOICES) as Part[]) next[part] = any(part);
-      // Keep it friendly: mostly no glasses or beard, and a pleasant face.
-      if (Math.random() < 0.6) next.glasses = "none";
-      if (Math.random() < 0.7) next.facialHair = "none";
-      next.eyes = ["default", "happy", "wink", "side", "squint"][Math.floor(Math.random() * 5)];
-      next.mouth = ["default", "smile", "twinkle", "serious"][Math.floor(Math.random() * 4)];
+      for (const part of Object.keys(AVATAR_CHOICES) as Part[]) next[part] = pickOne(AVATAR_CHOICES[part]);
+      // Keep it friendly: a smile, and extras only now and then.
+      next.mouth = pickOne(AVATAR_CHOICES.mouth.filter((m) => m.startsWith("happy")));
+      const maybe = (part: Part, chance: number) => {
+        if (Math.random() >= chance) next[part] = "none";
+        else if (next[part] === "none") next[part] = AVATAR_CHOICES[part][1];
+      };
+      maybe("glasses", 0.25);
+      maybe("beard", 0.15);
+      maybe("earrings", 0.2);
+      maybe("freckles", 0.25);
+      maybe("flowers", 0.1);
+      next.background = c.background;
       return next;
     });
   };
 
   return (
     <div>
-      <div className="mb-6 flex flex-col items-center gap-4">
-        <div
-          key={preview}
-          className="size-40 overflow-hidden rounded-full shadow-[0_8px_30px_-10px_rgb(0_0_0/0.5)] motion-safe:animate-pop"
-          style={{ backgroundImage: gradient(config.background) }}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={preview} alt="Your avatar" width={160} height={160} className="size-full" />
-        </div>
-        <div className="flex w-full flex-wrap justify-center gap-3">
-          <Button variant="secondary" onClick={shuffle} disabled={busy}>
-            Shuffle
-          </Button>
-          <Button onClick={() => void save()} disabled={busy || !changed}>
-            {busy ? "Saving…" : "Save avatar"}
-          </Button>
+      {/* Stays in view while you scroll the choices, so every tap shows on the face.
+          Clear at rest; a blurred bar once the choices scroll underneath (like iOS). */}
+      <div ref={sentinel} aria-hidden className="h-px" />
+      <div
+        className={cx(
+          "sticky top-[env(safe-area-inset-top)] z-20 -mx-(--page-gutter) mb-4 border-b px-(--page-gutter) pt-2 transition-colors duration-200",
+          stuck ? "border-separator bg-bar backdrop-blur-bar backdrop-saturate-150" : "border-transparent",
+        )}
+      >
+        <div className="flex items-center gap-4">
+          <div
+            className="size-28 shrink-0 overflow-hidden rounded-full shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.12)]"
+            style={{ backgroundImage: gradient(config.background) }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={preview} alt="Your avatar" width={112} height={112} className="size-full" />
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <Button onClick={() => void save()} disabled={busy || !changed}>
+              {busy ? "Saving…" : "Save avatar"}
+            </Button>
+            <Button variant="secondary" onClick={shuffle} disabled={busy}>
+              Shuffle
+            </Button>
+          </div>
         </div>
         {error && (
-          <p role="alert" className="px-4 text-center text-footnote text-danger">
+          <p role="alert" className="pt-2 text-footnote text-danger">
             {error}
           </p>
         )}
-      </div>
 
-      {/* Categories scroll sideways on narrow screens; every label stays whole. */}
-      <div
-        role="tablist"
-        aria-label="Avatar part"
-        className="-mx-(--page-gutter) mb-4 flex snap-x scroll-px-(--page-gutter) gap-2 overflow-x-auto px-(--page-gutter) pb-1 [scrollbar-width:none]"
-      >
-        {CATEGORIES.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            role="tab"
-            aria-selected={c.id === category.id}
-            onClick={() => setCategoryId(c.id)}
-            className={cx(
-              "min-h-9 shrink-0 snap-start rounded-full px-4 py-1.5 text-subhead font-medium whitespace-nowrap transition",
-              c.id === category.id ? "bg-label text-bg" : "bg-fill text-label active:bg-fill-strong",
-            )}
-          >
-            {c.label}
-          </button>
-        ))}
+        {/* Categories scroll sideways on narrow screens; every label stays whole. */}
+        <div
+          role="tablist"
+          aria-label="Avatar part"
+          className="-mx-(--page-gutter) flex snap-x scroll-px-(--page-gutter) gap-2 overflow-x-auto px-(--page-gutter) py-3 [scrollbar-width:none]"
+        >
+          {CATEGORIES.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              role="tab"
+              aria-selected={c.id === category.id}
+              onClick={() => setCategoryId(c.id)}
+              className={cx(
+                "min-h-9 shrink-0 snap-start rounded-full px-4 py-1.5 text-subhead font-medium whitespace-nowrap transition-colors",
+                c.id === category.id ? "bg-label text-bg" : "bg-fill text-label active:bg-fill-strong",
+              )}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div role="tabpanel" aria-label={category.label} key={category.id} className="motion-safe:animate-fade">
-        {category.pick(config).map(({ part, title, kind }) => (
-          <Section key={part} title={title}>
+        {category.pick(config).map(({ part, title, kind, footer }) => (
+          <Section key={part} title={title} footer={footer}>
             <Card className="p-3">
               {kind === "style" ? (
-                <StylePicker part={part} config={config} zoom={category.zoom} onPick={(v) => set(part, v)} />
+                <StylePicker part={part} title={title} config={config} onPick={(v) => set(part, v)} />
               ) : (
                 <SwatchPicker part={part} title={title} value={config[part]} background={kind === "background"} onPick={(v) => set(part, v)} />
               )}
@@ -186,16 +207,34 @@ export function AvatarEditor({ initial }: { initial: AvatarConfig }) {
   );
 }
 
+/** True once the sticky panel right after the sentinel is pinned to the top. */
+function useStuck() {
+  const sentinel = useRef<HTMLDivElement>(null);
+  const [value, setValue] = useState(false);
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el) return;
+    // The panel pins below the safe area, so the sentinel leaves the viewport that much later.
+    const top = parseFloat(getComputedStyle(el.nextElementSibling ?? el).top) || 0;
+    const observer = new IntersectionObserver(([entry]) => setValue(!entry.isIntersecting), {
+      rootMargin: `${-Math.ceil(top)}px 0px 0px 0px`,
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return [sentinel, value] as const;
+}
+
 /** Every option for one part, each drawn on your current avatar. */
 function StylePicker({
   part,
+  title,
   config,
-  zoom,
   onPick,
 }: {
   part: Part;
+  title: string;
   config: AvatarConfig;
-  zoom?: boolean;
   onPick: (value: string) => void;
 }) {
   // Thumbnails only change when something other than this part changes.
@@ -204,36 +243,42 @@ function StylePicker({
     const base = JSON.parse(others) as AvatarConfig;
     return AVATAR_CHOICES[part].map((value) => ({ value, src: avatarDataUri({ ...base, [part]: value }) }));
   }, [part, others]);
+  const focus = FOCUS[part];
+  const count = thumbs.filter((t) => t.value !== "none").length;
 
   return (
-    <div role="radiogroup" aria-label={partLabel(part)} className="grid grid-cols-3 gap-2 min-[400px]:grid-cols-4">
+    <div role="radiogroup" aria-label={title} className="grid grid-cols-4 gap-2.5 min-[440px]:grid-cols-5">
       {thumbs.map(({ value, src }) => {
         const selected = config[part] === value;
+        const number = thumbs.filter((t) => t.value !== "none").findIndex((t) => t.value === value) + 1;
         return (
           <button
             key={value}
             type="button"
             role="radio"
             aria-checked={selected}
+            aria-label={value === "none" ? "None" : `${title} ${number} of ${count}`}
             onClick={() => onPick(value)}
             className={cx(
-              "flex flex-col items-center gap-1 rounded-[0.875rem] p-1.5 transition active:scale-95",
-              selected ? "bg-accent/15 ring-2 ring-accent" : "active:bg-fill",
+              "relative block aspect-square overflow-hidden rounded-full transition-transform active:scale-95",
+              selected ? "ring-[2.5px] ring-accent ring-offset-2 ring-offset-surface" : "shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.12)]",
             )}
+            style={{ backgroundImage: gradient(config.background) }}
           >
-            <span
-              className="block aspect-square w-full overflow-hidden rounded-full"
-              style={{ backgroundImage: gradient(config.background) }}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={src}
-                alt=""
-                loading="lazy"
-                className={cx("size-full", zoom && "origin-[50%_42%] scale-[1.9]")}
-              />
-            </span>
-            <span className="text-caption break-words text-label-2">{partLabel(value)}</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={src}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="size-full"
+              style={focus && { transform: `scale(${focus.scale}) translate(${50 - focus.x}%, ${50 - focus.y}%)` }}
+            />
+            {value === "none" && (
+              <span className="absolute inset-x-0 bottom-[14%] mx-auto w-fit rounded-full bg-black/55 px-2 py-0.5 text-[0.6875rem] leading-4 font-semibold text-white">
+                None
+              </span>
+            )}
           </button>
         );
       })}
@@ -256,7 +301,7 @@ function SwatchPicker({
 }) {
   return (
     <div role="radiogroup" aria-label={title} className="flex flex-wrap gap-1">
-      {AVATAR_CHOICES[part].map((option) => {
+      {AVATAR_CHOICES[part].map((option, i) => {
         const selected = value === option;
         return (
           <button
@@ -264,7 +309,7 @@ function SwatchPicker({
             type="button"
             role="radio"
             aria-checked={selected}
-            aria-label={background ? AVATAR_BACKGROUNDS[option]?.label : `#${option}`}
+            aria-label={background ? AVATAR_BACKGROUNDS[option]?.label : `${title} ${i + 1}`}
             onClick={() => onPick(option)}
             className="flex size-11 items-center justify-center rounded-full active:scale-90"
           >
@@ -275,7 +320,17 @@ function SwatchPicker({
               )}
               style={background ? { backgroundImage: gradient(option) } : { background: `#${option}` }}
             >
-              {selected && <CheckIcon size={14} strokeWidth={3} className="text-white drop-shadow-[0_0_1.5px_rgb(0_0_0/0.7)]" />}
+              {selected && (
+                <CheckIcon
+                  size={14}
+                  strokeWidth={3}
+                  className={
+                    background || /^[def]/.test(option)
+                      ? "text-black/70"
+                      : "text-white drop-shadow-[0_0_1.5px_rgb(0_0_0/0.6)]"
+                  }
+                />
+              )}
             </span>
           </button>
         );

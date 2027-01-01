@@ -119,7 +119,7 @@ async function Profile() {
     <>
       <Link href="/settings/avatar" className="flex min-h-13 items-center gap-3 px-4 py-2.5 active:bg-fill">
         <span
-          className="size-12 shrink-0 overflow-hidden rounded-full"
+          className="size-12 shrink-0 overflow-hidden rounded-full shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.12)]"
           style={{ backgroundImage: bg ? `linear-gradient(160deg, ${bg.from}, ${bg.to})` : undefined }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -127,7 +127,7 @@ async function Profile() {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-body">Avatar</span>
-          <span className="block text-footnote break-words text-label-2">Skin, hair, eyes, glasses, clothes and more</span>
+          <span className="block text-footnote break-words text-label-2">Face, hair, eyes, glasses and more</span>
         </span>
         <ChevronRightIcon size={18} className="shrink-0 text-label-3" />
       </Link>

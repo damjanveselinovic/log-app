@@ -15,53 +15,63 @@ export const GOAL_LIMITS = {
 } as const;
 
 /**
- * Avatar (DiceBear "avataaars" style, rendered locally). Part values are the
- * style's variant names, or "none" for optional parts; colors are hex without "#".
- * `background` is one of AVATAR_BACKGROUNDS.
+ * Avatar (DiceBear "Lorelei" style, rendered locally). Part values are the
+ * style's variant names, or "none" for optional parts; colors are hex without
+ * "#", from AVATAR_COLORS. `background` is one of AVATAR_BACKGROUNDS.
  */
 export type AvatarConfig = {
   skin: string;
-  top: string;
+  head: string;
+  freckles: string;
+  hair: string;
   hairColor: string;
-  hatColor: string;
+  flowers: string;
   eyes: string;
   eyebrows: string;
+  nose: string;
   mouth: string;
   glasses: string;
   glassesColor: string;
-  facialHair: string;
-  facialHairColor: string;
-  clothes: string;
-  clothesColor: string;
-  clothesGraphic: string;
+  beard: string;
+  earrings: string;
+  earringsColor: string;
   background: string;
 };
 
+/** Color palettes for the parts the line-art style lets us tint. */
+export const AVATAR_COLORS = {
+  skin: ["ffffff", "fbe8da", "f3d3ba", "e2b48f", "c68d66", "9b6647", "6a432e"],
+  hair: ["000000", "2f2320", "5a3c2b", "8a5a3b", "c4955e", "e0c78f", "a8432e", "8e8e93", "d9d6d0"],
+  glasses: ["000000", "5a3c2b", "8e8e93", "c9a23f", "a8432e", "2f5fb3"],
+  earrings: ["d4a93c", "c0c0c6", "000000", "ece6da"],
+};
+
 export const DEFAULT_AVATAR: AvatarConfig = {
-  skin: "edb98a",
-  top: "shortFlat",
-  hairColor: "4a312c",
-  hatColor: "3c4f5c",
-  eyes: "happy",
-  eyebrows: "defaultNatural",
-  mouth: "smile",
+  skin: "f3d3ba",
+  head: "variant01",
+  freckles: "none",
+  hair: "variant03",
+  hairColor: "2f2320",
+  flowers: "none",
+  eyes: "variant01",
+  eyebrows: "variant01",
+  nose: "variant01",
+  mouth: "happy01",
   glasses: "none",
-  glassesColor: "262e33",
-  facialHair: "none",
-  facialHairColor: "4a312c",
-  clothes: "hoodie",
-  clothesColor: "5199e4",
-  clothesGraphic: "bear",
+  glassesColor: "000000",
+  beard: "none",
+  earrings: "none",
+  earringsColor: "d4a93c",
   background: "sky",
 };
 
-/** Soft circular backdrops behind the avatar (Memoji-like), each a two-stop gradient. */
+/** Soft circular backdrops behind the avatar: pale tints, each a gentle two-stop gradient. */
 export const AVATAR_BACKGROUNDS: Record<string, { label: string; from: string; to: string }> = {
-  sky: { label: "Sky", from: "#7fc8ff", to: "#3a8dde" },
-  mint: { label: "Mint", from: "#9ff0c9", to: "#2fb985" },
-  peach: { label: "Peach", from: "#ffd3a8", to: "#ff9466" },
-  lilac: { label: "Lilac", from: "#d9c8ff", to: "#8f6ee8" },
-  rose: { label: "Rose", from: "#ffc2d6", to: "#f0668f" },
-  sun: { label: "Sun", from: "#fff0a3", to: "#f5b82e" },
-  graphite: { label: "Graphite", from: "#8e8e93", to: "#48484a" },
+  sky: { label: "Sky", from: "#e6f1ff", to: "#c7defc" },
+  mint: { label: "Mint", from: "#e2f7ed", to: "#bde9d3" },
+  peach: { label: "Peach", from: "#ffede0", to: "#fdd3b6" },
+  lilac: { label: "Lilac", from: "#f0ebff", to: "#d8cdfb" },
+  rose: { label: "Rose", from: "#ffe9f0", to: "#fcc9d8" },
+  sun: { label: "Sun", from: "#fff7d6", to: "#fbe39d" },
+  graphite: { label: "Mist", from: "#f2f2f5", to: "#d6d6dc" },
 };
