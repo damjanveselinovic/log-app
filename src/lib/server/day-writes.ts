@@ -24,6 +24,8 @@ export type DayChanges = {
   expenses?: ExpenseInput[];
   workout?: WorkoutInput[];
   trackers?: Record<string, TrackerValue | null>;
+  /** Set by the sync API: when the iPhone Shortcut last wrote this day. */
+  syncedAt?: Date;
 };
 
 /** Input that passed the schema but doesn't fit the stored data (e.g. a value of the wrong type). */
@@ -126,13 +128,13 @@ function replaceWorkout(db: Db, dayId: number, workout: WorkoutInput[]) {
  * Idempotent, so a failed save can safely be retried.
  */
 export async function writeDayChanges(db: Db, changes: DayChanges): Promise<{ dayId: number }> {
-  const { date, fields = {}, peopleIds, expenses: items, workout, trackers: trackerChanges } = changes;
+  const { date, fields = {}, peopleIds, expenses: items, workout, trackers: trackerChanges, syncedAt } = changes;
   // Validate tracker values before touching anything.
   const trackerWrites = trackerChanges ? await trackerRows(db, trackerChanges) : [];
 
   // With items, the total is derived from them and written together with them.
   const { moneySpentRsd: manualTotal, ...otherFields } = fields;
-  const dayFields = items ? otherFields : fields;
+  const dayFields = { ...(items ? otherFields : fields), ...(syncedAt && { syncedAt }) };
 
   const [{ id: dayId }] = await db
     .insert(days)

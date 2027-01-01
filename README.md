@@ -30,12 +30,46 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 | `npm run db:seed`     | Seed default data                                  |
 | `npm run db:studio`   | Browse the database                                |
 
+## Deploying (Netlify)
+
+Netlify builds from the GitHub repo (`netlify.toml`: `npm run build`, Node 22) and
+adds its Next.js runtime automatically. Photos go to Netlify Blobs with no setup.
+Set these in Netlify → Site configuration → Environment variables (never in git):
+`DATABASE_URL`, `APP_PASSWORD`, `SESSION_SECRET`, `SYNC_TOKEN`.
+Migrations aren't run by the build: run `npm run db:migrate` locally before
+deploying a change that adds one.
+
+## Sync API (iPhone Shortcut)
+
+`POST /api/sync` with `Authorization: Bearer <SYNC_TOKEN>` and a JSON body; every
+field is optional and only the fields sent are written:
+
+```json
+{ "date": "2026-12-31", "steps": 8432, "screenTimeMinutes": 135 }
+```
+
+- `date` defaults to the logical day (a day ends at 03:00, Europe/Belgrade)
+- `screenTimeSeconds` may be sent instead of `screenTimeMinutes`
+- numbers may also be sent as plain numeric text (`"8432.0"`)
+- `GET /api/sync` with the token returns `{ ok, today }`, to test the setup
+- 120 requests per hour per IP; errors come back as `{ "error": "…" }`
+
+## Dependency audit
+
+`npm audit --omit=dev` reports 0 vulnerabilities. The remaining moderate
+advisory (esbuild ≤0.24 dev server, GHSA-67mh-4wv8-2f99) comes only through
+`drizzle-kit` → `@esbuild-kit`, a dev tool that never starts esbuild's server and
+isn't deployed. `npm audit fix --force` would downgrade drizzle-kit to 0.18, so
+it isn't applied; revisit when drizzle-kit 1.0 is stable.
+
 ## Where things live
 
 - `src/styles/tokens.css`: **all design tokens** (colors per theme, type scale, radii, spacing, motion)
 - `src/components/ui/`: shared UI primitives (Card, Section, ListRow, Button, TextField, SegmentedControl, Page)
 - `src/db/schema.ts`: database schema; migrations in `drizzle/`
 - `src/proxy.ts`: auth guard for every route (except `/login`, `/api/sync` and PWA files)
+- `src/app/api/sync`: the Shortcut's sync endpoint (bearer token, rate limited)
+- `src/app/manifest.ts`, `public/icons/`: PWA manifest and icons (`icon.svg` is the source)
 - `src/lib/auth/`: session cookie (JWT), password and sync-token checks, login/logout actions
 - `src/lib/rate-limit.ts`: Postgres-backed rate limits (login, sync)
 - `src/lib/dates.ts`: logical day (Europe/Belgrade, day starts at 03:00), weeks/months/years
