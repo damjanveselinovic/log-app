@@ -1,9 +1,10 @@
 import "server-only";
-import { and, asc, count, desc, eq, gte, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, isNotNull, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import { dayPeople, dayPhotos, days, expenseCategories, expenses, people, trackerOptions, trackerValues } from "@/db/schema";
 import { requireAuth } from "@/lib/auth/server";
 import type { DayRecord, MetricValue } from "@/lib/metrics";
+import { photoColumns, toDayPhoto } from "@/lib/data/photo-rows";
 import type { DayPhoto } from "@/lib/photos";
 
 const recordColumns = {
@@ -76,23 +77,31 @@ export async function getDayRecords(start?: string, end?: string): Promise<DayRe
   }));
 }
 
-/** How often each option of a multiple-choice tracker was picked in a range, most first. */
-export async function getOptionCounts(trackerId: number, start: string, end: string): Promise<RankedRow[]> {
+export type RankedRow = { label: string; value: number };
+
+/**
+ * Option counts for every multiple-choice tracker at once, by tracker id, so
+ * Stats needn't wait for the tracker list before asking.
+ */
+export async function getAllOptionCounts(start: string, end: string): Promise<Map<number, RankedRow[]>> {
   await requireAuth();
-  const { rows } = await getDb().execute<{ label: string; n: number }>(sql`
-    select o.label, count(*)::int as n
+  const { rows } = await getDb().execute<{ tracker_id: number; label: string; n: number }>(sql`
+    select v.tracker_id, o.label, count(*)::int as n
     from ${trackerValues} v
     join ${days} d on d.id = v.day_id
     cross join lateral unnest(v.value_options) as picked(option_id)
     join ${trackerOptions} o on o.id = picked.option_id
-    where v.tracker_id = ${trackerId} and d.date between ${start} and ${end}
-    group by o.id, o.label
-    order by n desc, o.label
+    where d.date between ${start} and ${end}
+    group by v.tracker_id, o.id, o.label
+    order by v.tracker_id, n desc, o.label
   `);
-  return rows.map((r) => ({ label: r.label, value: Number(r.n) }));
+  const byTracker = new Map<number, RankedRow[]>();
+  for (const r of rows) {
+    const id = Number(r.tracker_id);
+    byTracker.set(id, [...(byTracker.get(id) ?? []), { label: r.label, value: Number(r.n) }]);
+  }
+  return byTracker;
 }
-
-export type RankedRow = { label: string; value: number };
 
 /** Spending per category in a range, largest first. */
 export async function getSpendingByCategory(start: string, end: string): Promise<RankedRow[]> {
@@ -125,6 +134,20 @@ export async function getTopPeople(start: string, end: string, limit = 5): Promi
   return rows.map((r) => ({ label: r.name, value: Number(r.days) }));
 }
 
+/** Every photo in a range, by date, oldest first within a day (calendar month view). */
+export async function getPhotosByDay(start: string, end: string): Promise<Record<string, DayPhoto[]>> {
+  await requireAuth();
+  const rows = await getDb()
+    .select({ date: days.date, ...photoColumns })
+    .from(dayPhotos)
+    .innerJoin(days, eq(days.id, dayPhotos.dayId))
+    .where(inRange(start, end))
+    .orderBy(days.date, asc(dayPhotos.createdAt), asc(dayPhotos.id));
+  const byDay: Record<string, DayPhoto[]> = {};
+  for (const r of rows) (byDay[r.date] ??= []).push(toDayPhoto(r, r.date));
+  return byDay;
+}
+
 /** The first photo of each day in a range (for Year in Pixels), by date. */
 export async function getPhotoCovers(start: string, end: string): Promise<Record<string, DayPhoto>> {
   await requireAuth();
@@ -135,4 +158,30 @@ export async function getPhotoCovers(start: string, end: string): Promise<Record
     .where(inRange(start, end))
     .orderBy(days.date, asc(dayPhotos.createdAt), asc(dayPhotos.id));
   return Object.fromEntries(rows.map((r) => [r.date, { id: r.id, thumb: r.thumbKey !== null }]));
+}
+
+/**
+ * Photos with a location, oldest first (the photo map), plus how many photos in
+ * the same range have none. No range = every photo.
+ */
+export async function getLocatedPhotos(
+  start?: string,
+  end?: string,
+): Promise<{ photos: DayPhoto[]; withoutLocation: number }> {
+  await requireAuth();
+  const db = getDb();
+  const [rows, [missing]] = await Promise.all([
+    db
+      .select({ date: days.date, ...photoColumns })
+      .from(dayPhotos)
+      .innerJoin(days, eq(days.id, dayPhotos.dayId))
+      .where(and(inRange(start, end), isNotNull(dayPhotos.lat)))
+      .orderBy(days.date, asc(dayPhotos.createdAt), asc(dayPhotos.id)),
+    db
+      .select({ n: count() })
+      .from(dayPhotos)
+      .innerJoin(days, eq(days.id, dayPhotos.dayId))
+      .where(and(inRange(start, end), isNull(dayPhotos.lat))),
+  ]);
+  return { photos: rows.map((r) => toDayPhoto(r, r.date)), withoutLocation: Number(missing?.n ?? 0) };
 }

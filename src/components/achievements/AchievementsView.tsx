@@ -115,37 +115,55 @@ export function AchievementsView({ achievements, today }: { achievements: Achiev
   );
 }
 
+/**
+ * Badge details in a small sheet. Opens with a 250 ms rise-and-fade and closes
+ * with a quicker fade (transform/opacity only, GPU-composited).
+ */
 function BadgeDetail({ achievement: a, today, onClose }: { achievement: Achievement; today: string; onClose: () => void }) {
   const closeButton = useRef<HTMLButtonElement>(null);
+  const [closing, setClosing] = useState(false);
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     closeButton.current?.focus();
     return () => opener?.focus();
   }, []);
 
+  const close = () => {
+    if (closing) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) onClose();
+    else setClosing(true);
+  };
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 motion-safe:animate-fade sm:items-center"
-      onClick={onClose}
-      onKeyDown={(e) => e.key === "Escape" && onClose()}
+      className={cx(
+        "fixed inset-0 z-50 flex items-end justify-center bg-black/50 will-change-[opacity] sm:items-center",
+        closing ? "motion-safe:animate-backdrop-out" : "motion-safe:animate-backdrop-in",
+      )}
+      onClick={close}
+      onKeyDown={(e) => e.key === "Escape" && close()}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={a.title}
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-page rounded-t-[1.5rem] bg-surface px-6 pt-10 pb-[max(env(safe-area-inset-bottom),1.5rem)] text-center motion-safe:animate-sheet sm:rounded-[1.5rem]"
+        onAnimationEnd={(e) => closing && e.target === e.currentTarget && onClose()}
+        className={cx(
+          "relative w-full max-w-page rounded-t-[1.5rem] bg-surface px-6 pt-10 pb-[max(env(safe-area-inset-bottom),1.5rem)] text-center will-change-transform sm:rounded-[1.5rem]",
+          closing ? "motion-safe:animate-dialog-out" : "motion-safe:animate-dialog-in",
+        )}
       >
         <button
           ref={closeButton}
           type="button"
           aria-label="Close"
-          onClick={onClose}
+          onClick={close}
           className="absolute top-3 right-3 flex size-11 items-center justify-center rounded-full bg-fill text-label-2 active:scale-90"
         >
           <XIcon size={18} />
         </button>
-        <div className={cx("mx-auto w-fit", a.earnedOn && "motion-safe:animate-medal")}>
+        <div className="mx-auto w-fit">
           <Badge category={a.category} milestone={a.milestone} earned={!!a.earnedOn} size={168} />
         </div>
         <h2 className="mt-5 text-title font-bold break-words">{a.title}</h2>

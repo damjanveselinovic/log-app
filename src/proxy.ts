@@ -1,4 +1,5 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
+import { wakeDatabase } from "@/lib/server/db-wake";
 import {
   SESSION_COOKIE,
   sessionCookieOptions,
@@ -17,7 +18,7 @@ import {
 
 const PUBLIC_PATHS = new Set(["/login", "/api/sync", "/manifest.webmanifest", "/robots.txt"]);
 
-export async function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest, event: NextFetchEvent) {
   const { pathname } = request.nextUrl;
   const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
 
@@ -33,6 +34,10 @@ export async function proxy(request: NextRequest) {
     }
     return NextResponse.redirect(new URL("/login", request.url));
   }
+
+  // Signed in: start waking the database now, in parallel with the page starting up.
+  const wake = wakeDatabase();
+  if (wake) event.waitUntil(wake);
 
   const response = NextResponse.next();
   if (shouldRefresh(session.issuedAt)) {

@@ -13,13 +13,14 @@ import {
   workoutExercises,
   workoutSets,
 } from "@/db/schema";
+import { normalizeTakenAt } from "@/lib/data/photo-rows";
 import { formatSet } from "@/lib/day";
 
 /*
  * Data export. JSON is complete (for backups); CSV is one row per day (for
  * spreadsheets). Names are resolved, so the files read on their own.
- * Photo files aren't included: each day lists its photos (when added, and the
- * signed-in download path).
+ * Photo files aren't included: each day lists its photos (when added, when and
+ * where taken, and the signed-in download path).
  */
 
 type ExportValue = boolean | number | string | string[] | null;
@@ -85,13 +86,19 @@ export async function buildExport(db: Db) {
       })),
       trackers: trackerValues,
       memoryText: d.memoryText,
-      photos: d.photos.map((p) => ({ id: p.id, addedAt: p.createdAt.toISOString(), url: `/api/photos/${p.id}` })),
+      photos: d.photos.map((p) => ({
+        id: p.id,
+        addedAt: p.createdAt.toISOString(),
+        takenAt: normalizeTakenAt(p.takenAt),
+        location: p.lat !== null && p.lng !== null ? { lat: p.lat, lng: p.lng, source: p.locationSource } : null,
+        url: `/api/photos/${p.id}`,
+      })),
     };
   });
 
   return {
     app: "Log",
-    formatVersion: 2,
+    formatVersion: 3,
     exportedAt: new Date().toISOString(),
     trackers: trackerRows.map((t) => ({
       id: t.id,
@@ -157,6 +164,7 @@ export function toCsv(data: ExportData): string {
     ...trackerColumns.map((c) => c.header),
     "memory",
     "photos",
+    "photo_locations",
   ];
 
   const rows = data.days.map((d) => [
@@ -179,6 +187,7 @@ export function toCsv(data: ExportData): string {
     ...trackerColumns.map((c) => d.trackers[c.id]),
     d.memoryText,
     d.photos.length,
+    d.photos.map((p) => (p.location ? `${p.location.lat.toFixed(5)} ${p.location.lng.toFixed(5)}` : null)).filter((x) => x !== null).join(" | ") || null,
   ]);
 
   // BOM: Excel then reads the file as UTF-8 (names like "Đoković" stay intact).

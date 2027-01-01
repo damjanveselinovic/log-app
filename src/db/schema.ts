@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -98,9 +99,22 @@ export const dayPhotos = pgTable(
       .references(() => days.id, { onDelete: "cascade" }),
     key: text().notNull().unique(),
     thumbKey: text(),
+    /** When the photo was taken, as the camera's local wall-clock time (EXIF has no time zone). */
+    takenAt: timestamp({ mode: "string" }),
+    /** Where it was taken (WGS84 degrees). Both set or both null. */
+    lat: doublePrecision(),
+    lng: doublePrecision(),
+    /** "photo" = from the photo's own GPS data, "device" = current location, "map" = picked on a map. */
+    locationSource: text(),
     createdAt: timestamps.createdAt,
   },
-  (t) => [index("day_photos_day_idx").on(t.dayId)],
+  (t) => [
+    index("day_photos_day_idx").on(t.dayId),
+    check(
+      "day_photos_location_valid",
+      sql`(${t.lat} is null) = (${t.lng} is null) and (${t.lat} is null or (${t.lat} between -90 and 90 and ${t.lng} between -180 and 180))`,
+    ),
+  ],
 );
 
 // ─── Social ──────────────────────────────────────────────────────────────────
@@ -290,6 +304,17 @@ export const rateLimits = pgTable("rate_limits", {
   key: text().primaryKey(),
   count: integer().notNull(),
   windowStart: timestamp({ withTimezone: true }).notNull(),
+});
+
+/**
+ * "Fun fact of the day", already filtered, per calendar day ("12-31"). Wikipedia's
+ * feed for a date doesn't change, so it's fetched once and read from here after,
+ * on every server instance, instead of a ~1 MB download per cold start.
+ */
+export const funFacts = pgTable("fun_facts", {
+  monthDay: text().primaryKey(),
+  facts: jsonb().notNull(),
+  fetchedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
 // ─── Relations (for db.query.* with `with`) ──────────────────────────────────

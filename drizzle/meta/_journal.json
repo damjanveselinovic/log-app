@@ -22,6 +22,20 @@
       "when": 1798730886205,
       "tag": "0002_day_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798820505955,
+      "tag": "0003_fun_facts_cache",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798839554685,
+      "tag": "0004_photo_location",
+      "breakpoints": true
     }
   ]
 }

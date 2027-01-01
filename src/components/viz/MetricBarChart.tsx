@@ -1,6 +1,7 @@
 "use client";
 
 import { Bar, BarChart, CartesianGrid, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
+import { DurationText } from "@/components/ui/Duration";
 import { formatDayMonth, formatWeekdayShort } from "@/lib/dates";
 import { formatValue, hueVar, type HueName, type ValueFormat } from "@/lib/metrics";
 import type { SeriesPoint } from "@/lib/stats";
@@ -28,6 +29,31 @@ function axisValue(format: ValueFormat, value: number, countUnit?: string): stri
   return compact.format(value);
 }
 
+/** "avg 5h 49m" above the average line, with small units like the rest of screen time. */
+function AverageDurationLabel({ x, y, minutes }: { x: number; y: number; minutes: number }) {
+  const total = Math.round(minutes);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  const unit = { fontSize: 8, fontWeight: 600 };
+  return (
+    <text x={x} y={y} fill="var(--label-2)" fontSize={11}>
+      avg{" "}
+      {h > 0 && (
+        <>
+          <tspan>{h}</tspan>
+          <tspan {...unit}>h</tspan>
+        </>
+      )}
+      {(m > 0 || h === 0) && (
+        <>
+          <tspan dx={h > 0 ? 2.5 : 0}>{m}</tspan>
+          <tspan {...unit}>m</tspan>
+        </>
+      )}
+    </text>
+  );
+}
+
 function pointLabel(point: SeriesPoint, period: Props["period"]): string {
   if (period === "year") return `${point.label} ${point.key.slice(0, 4)}`;
   return `${formatWeekdayShort(point.key)}, ${formatDayMonth(point.key)}`;
@@ -37,6 +63,7 @@ function pointLabel(point: SeriesPoint, period: Props["period"]): string {
 export function MetricBarChart({ points, period, hue, format, average, yMax, countUnit, label }: Props) {
   const display = (v: number) =>
     countUnit ? `${Math.round(v)} ${countUnit}` : formatValue(format, v);
+  const isDuration = !countUnit && format.style === "duration";
 
   const monthTicks =
     period === "month"
@@ -88,7 +115,9 @@ export function MetricBarChart({ points, period, hue, format, average, yMax, cou
             if (!active || !point || point.value === null) return null;
             return (
               <div className="rounded-xl bg-surface-3 px-3 py-2 shadow-lg">
-                <p className="text-subhead font-semibold">{display(point.value)}</p>
+                <p className="text-subhead font-semibold">
+                  {isDuration ? <DurationText text={display(point.value)} /> : display(point.value)}
+                </p>
                 <p className="text-caption text-label-2">{pointLabel(point, period)}</p>
               </div>
             );
@@ -101,13 +130,19 @@ export function MetricBarChart({ points, period, hue, format, average, yMax, cou
             strokeDasharray="6 4"
             strokeWidth={1.5}
             ifOverflow="extendDomain"
-            label={{
-              value: `avg ${display(average)}`,
-              position: "insideTopLeft",
-              fill: "var(--label-2)",
-              fontSize: 11,
-              dy: -14,
-            }}
+            label={
+              isDuration
+                ? (props: { viewBox?: { x?: number; y?: number } }) => (
+                    <AverageDurationLabel x={(props.viewBox?.x ?? 0) + 5} y={(props.viewBox?.y ?? 0) - 5} minutes={average} />
+                  )
+                : {
+                    value: `avg ${display(average)}`,
+                    position: "insideTopLeft",
+                    fill: "var(--label-2)",
+                    fontSize: 11,
+                    dy: -14,
+                  }
+            }
           />
         )}
         <Bar

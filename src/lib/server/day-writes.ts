@@ -6,7 +6,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db";
-import { dayPeople, days, expenses, people, trackerOptions, trackers, trackerValues } from "@/db/schema";
+import { dayPeople, dayPhotos, days, expenses, people, trackerOptions, trackers, trackerValues } from "@/db/schema";
 import {
   LIMITS,
   type DayFields,
@@ -15,7 +15,7 @@ import {
   type TrackerValue,
   type WorkoutInput,
 } from "@/lib/day";
-import { PHOTOS_PER_DAY } from "@/lib/photos";
+import { PHOTOS_PER_DAY, type LocationSource, type PhotoLocation } from "@/lib/photos";
 
 export type DayChanges = {
   date: string;
@@ -206,15 +206,27 @@ export async function upsertPerson(db: Db, name: string): Promise<PersonOption> 
  * already holds PHOTOS_PER_DAY. One statement. Returns the new photo id, or
  * null when the day is full (the caller then deletes the uploaded files).
  */
-export async function addDayPhoto(db: Db, date: string, key: string, thumbKey: string | null): Promise<number | null> {
+/** What the device read from the photo before compressing it (already validated). */
+export type PhotoMeta = { takenAt: string | null; location: PhotoLocation | null };
+
+export async function addDayPhoto(
+  db: Db,
+  date: string,
+  key: string,
+  thumbKey: string | null,
+  meta: PhotoMeta = { takenAt: null, location: null },
+): Promise<number | null> {
+  const { takenAt, location } = meta;
   const { rows } = await db.execute<{ id: number }>(sql`
     with d as (
       insert into days (date) values (${date})
       on conflict (date) do update set updated_at = now()
       returning id
     )
-    insert into day_photos (day_id, key, thumb_key)
-    select d.id, ${key}, ${thumbKey} from d
+    insert into day_photos (day_id, key, thumb_key, taken_at, lat, lng, location_source)
+    select d.id, ${key}, ${thumbKey}, ${takenAt}, ${location?.lat ?? null}, ${location?.lng ?? null},
+      ${location ? "photo" : null}
+    from d
     where (select count(*) from day_photos p where p.day_id = d.id) < ${PHOTOS_PER_DAY}
     returning id
   `);
@@ -237,4 +249,20 @@ export async function upsertExercise(db: Db, name: string): Promise<{ id: number
     returning id, name
   `);
   return rows[0];
+}
+
+/** Sets (or, with null, removes) the location of some photos. Returns how many rows changed. */
+export async function setPhotosLocation(
+  db: Db,
+  ids: number[],
+  location: PhotoLocation | null,
+  source: LocationSource | null,
+): Promise<number> {
+  if (ids.length === 0) return 0;
+  const changed = await db
+    .update(dayPhotos)
+    .set({ lat: location?.lat ?? null, lng: location?.lng ?? null, locationSource: location ? source : null })
+    .where(inArray(dayPhotos.id, ids))
+    .returning({ id: dayPhotos.id });
+  return changed.length;
 }

@@ -1,5 +1,7 @@
+import type { ReactNode } from "react";
+
 /** "Show data": the accessible table twin of a chart. */
-export function DataTable({ caption, rows }: { caption: string; rows: { label: string; value: string }[] }) {
+export function DataTable({ caption, rows }: { caption: string; rows: { label: string; value: ReactNode }[] }) {
   if (!rows.length) return null;
   return (
     <details className="group mt-3">

@@ -2,15 +2,30 @@ import type { NextRequest } from "next/server";
 import { getDb } from "@/db";
 import { unauthorizedResponse } from "@/lib/auth/server";
 import { isIsoDate, logicalDate } from "@/lib/dates";
-import { PHOTO_MAX_BYTES, PHOTOS_PER_DAY, THUMB_MAX_BYTES, UPLOAD_MAX_BYTES } from "@/lib/photos";
-import { addDayPhoto } from "@/lib/server/day-writes";
+import {
+  isValidLocation,
+  isValidTakenAt,
+  LOCATION_SOURCES,
+  PHOTO_MAX_BYTES,
+  PHOTOS_PER_DAY,
+  THUMB_MAX_BYTES,
+  UPLOAD_MAX_BYTES,
+  type LocationSource,
+} from "@/lib/photos";
+import { addDayPhoto, setPhotosLocation, type PhotoMeta } from "@/lib/server/day-writes";
 import { getPhotoStore } from "@/lib/server/photo-store";
 
 /*
  * POST /api/photos: add a photo to a day (owner only).
  * multipart/form-data with `date` (yyyy-mm-dd), `photo` (the compressed JPEG)
- * and `thumb` (its small square JPEG). Returns { photo: { id, thumb } }.
+ * and `thumb` (its small square JPEG), plus what the device read from the
+ * original file before compressing it (the stored JPEG has no metadata):
+ * optional `takenAt` ("yyyy-mm-ddThh:mm:ss") and `lat`/`lng`. Invalid metadata
+ * is dropped, not refused. Returns { photo: DayPhoto }.
  * Each photo is served and deleted at /api/photos/<id>.
+ *
+ * PATCH /api/photos: set or remove the location of photos (owner only).
+ * JSON { ids: number[], location: { lat, lng } | null, source?: "device" | "map" }.
  */
 
 const json = (body: object, status = 200) => Response.json(body, { status });
@@ -44,6 +59,8 @@ export async function POST(request: NextRequest) {
     return json({ error: "That thumbnail is invalid." }, 400);
   }
 
+  const meta = readMeta(form);
+
   const photoBytes = await photo.arrayBuffer();
   const thumbBytes = thumb instanceof Blob && thumb.size ? await thumb.arrayBuffer() : null;
   // The app always uploads JPEG (files start with FF D8 FF).
@@ -71,7 +88,7 @@ export async function POST(request: NextRequest) {
 
   let photoId: number | null;
   try {
-    photoId = await addDayPhoto(getDb(), date, key, thumbKey);
+    photoId = await addDayPhoto(getDb(), date, key, thumbKey, meta);
   } catch (err) {
     console.error("[photos] database update failed", err);
     await removeFiles();
@@ -81,5 +98,62 @@ export async function POST(request: NextRequest) {
     await removeFiles();
     return json({ error: `A day can hold up to ${PHOTOS_PER_DAY} photos.` }, 409);
   }
-  return json({ photo: { id: photoId, thumb: thumbKey !== null } });
+  return json({
+    photo: {
+      id: photoId,
+      thumb: thumbKey !== null,
+      date,
+      takenAt: meta.takenAt,
+      lat: meta.location?.lat ?? null,
+      lng: meta.location?.lng ?? null,
+    },
+  });
+}
+
+function readMeta(form: FormData): PhotoMeta {
+  const takenAt = form.get("takenAt");
+  const lat = Number(form.get("lat") ?? NaN);
+  const lng = Number(form.get("lng") ?? NaN);
+  return {
+    takenAt: isValidTakenAt(takenAt) ? takenAt : null,
+    location: isValidLocation(lat, lng) ? { lat: round(lat), lng: round(lng) } : null,
+  };
+}
+
+/** ~1 cm is plenty; keeps stored numbers tidy. */
+const round = (degrees: number) => Math.round(degrees * 1e7) / 1e7;
+
+const MAX_IDS = 200;
+
+export async function PATCH(request: NextRequest) {
+  const denied = await unauthorizedResponse();
+  if (denied) return denied;
+
+  let body: { ids?: unknown; location?: unknown; source?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "Invalid request" }, 400);
+  }
+  const ids = body.ids;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_IDS || !ids.every((id) => Number.isInteger(id) && id > 0)) {
+    return json({ error: "Invalid photos" }, 400);
+  }
+
+  let location: { lat: number; lng: number } | null = null;
+  let source: LocationSource | null = null;
+  if (body.location !== null) {
+    const { lat, lng } = (body.location ?? {}) as { lat?: unknown; lng?: unknown };
+    if (!isValidLocation(lat, lng)) return json({ error: "Invalid location" }, 400);
+    location = { lat: round(lat as number), lng: round(lng as number) };
+    source = LOCATION_SOURCES.includes(body.source as LocationSource) ? (body.source as LocationSource) : "map";
+  }
+
+  try {
+    const updated = await setPhotosLocation(getDb(), [...new Set(ids as number[])], location, source);
+    return json({ ok: true, updated, location });
+  } catch (err) {
+    console.error("[photos] location update failed", err);
+    return json({ error: "Couldn't save the location." }, 500);
+  }
 }

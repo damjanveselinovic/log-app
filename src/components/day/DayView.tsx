@@ -1,8 +1,9 @@
+import { after } from "next/server";
 import { Suspense } from "react";
 import { avatarDataUri } from "@/lib/avatar";
 import { getAppSettings } from "@/lib/data/app-settings";
 import { getDayEditorData, getOnThisDay } from "@/lib/data/day";
-import { getFunFacts } from "@/lib/server/fun-facts";
+import { getFunFacts, prepareNextDayFacts } from "@/lib/server/fun-facts";
 import { AVATAR_BACKGROUNDS } from "@/lib/settings";
 import { DayEditor } from "./DayEditor";
 import { FunFactCard } from "./FunFactCard";
@@ -15,13 +16,24 @@ export async function DayView({ date, today }: { date: string; today: string }) 
 
   return (
     <>
-      <DayEditor key={date} date={date} today={today} data={data} goals={settings.goals} avatar={avatar} />
+      {/*
+        Keyed by the sync time too: when the Shortcut syncs while the app is in the
+        background, the refresh on return remounts the editor with the new values.
+      */}
+      <DayEditor
+        key={`${date}|${data.syncedAt ?? ""}`}
+        date={date}
+        today={today}
+        data={data}
+        goals={settings.goals}
+        avatar={avatar}
+      />
       {/* Both stream in after the form and render nothing when empty or unavailable. */}
       <Suspense fallback={null}>
         <OnThisDay date={date} today={today} />
       </Suspense>
       <Suspense fallback={null}>
-        <FunFact date={date} />
+        <FunFact date={date} today={today} />
       </Suspense>
     </>
   );
@@ -31,8 +43,10 @@ async function OnThisDay({ date, today }: { date: string; today: string }) {
   return <OnThisDayCard memories={await getOnThisDay(date)} today={today} />;
 }
 
-async function FunFact({ date }: { date: string }) {
+async function FunFact({ date, today }: { date: string; today: string }) {
   const facts = await getFunFacts(date);
+  // After the response: store tomorrow's facts, so the next day never waits on Wikipedia.
+  if (date === today) after(() => prepareNextDayFacts(date));
   return facts.length > 0 ? <FunFactCard key={date} facts={facts} date={date} /> : null;
 }
 

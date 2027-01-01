@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ErrorToast } from "@/components/ui/Toast";
 import { saveDay } from "@/lib/actions/day";
@@ -19,7 +20,8 @@ import {
   TrackersSection,
 } from "./sections";
 import { SocialSection } from "./SocialSection";
-import { WorkoutSheet } from "./WorkoutSheet";
+// The workout sheet loads on demand (and is fetched in the background once the page is idle).
+const WorkoutSheet = dynamic(() => import("./WorkoutSheet").then((m) => m.WorkoutSheet), { ssr: false });
 
 /** The whole day form. Every change saves itself. Mount with key={date}. */
 export function DayEditor({
@@ -55,6 +57,17 @@ export function DayEditor({
   }, [store]);
   const addExercise = (exercise: ExerciseOption) =>
     setExercises((list) => (list.some((e) => e.id === exercise.id) ? list : [...list, exercise]));
+
+  useEffect(() => {
+    // Fetch the workout sheet's code once the page is idle, so opening it is instant.
+    const preload = () => void import("./WorkoutSheet");
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(preload, { timeout: 3000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(preload, 1500); // Safari has no requestIdleCallback
+    return () => window.clearTimeout(id);
+  }, []);
 
   useEffect(() => {
     store.restoreUnsaved();

@@ -2,11 +2,13 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PhotoGrid } from "@/components/photos/PhotoGrid";
 import { buttonClasses } from "@/components/ui/Button";
+import { Duration, DurationText } from "@/components/ui/Duration";
 import { Card, Section } from "@/components/ui/Card";
 import { SwipeCards } from "@/components/ui/SwipeCards";
 import { HeatCell } from "@/components/viz/HeatCell";
 import { MonthGrid } from "@/components/viz/MonthGrid";
-import { eachDay, formatDayMonth, formatMonthShort, periodRange } from "@/lib/dates";
+import { MemoryMonthGrid } from "./MemoryMonthGrid";
+import { eachDay, formatDayMonth, formatMonthShort, periodRange, weekdayIndex } from "@/lib/dates";
 import { nutritionSummary } from "@/lib/day";
 import {
   cellState,
@@ -41,21 +43,38 @@ function summaryText(metric: Metric, records: RecordMap, dates: string[], today:
 
 const slidesOf = (metrics: Metric[]) => metrics.map((m) => ({ id: m.id, label: m.label, hue: m.hue }));
 
+type Group = ReturnType<typeof groupMetrics>[number];
+
+/** Calendar groups with Memory first: it sits at the top of every calendar view. */
+export function calendarGroups(metrics: Metric[]): { memory: Group | null; rest: Group[] } {
+  const groups = groupMetrics(metrics);
+  return { memory: groups.find((g) => g.group === "Memory") ?? null, rest: groups.filter((g) => g.group !== "Memory") };
+}
+
+function memoryFirst(metrics: Metric[]): Group[] {
+  const { memory, rest } = calendarGroups(metrics);
+  return memory ? [memory, ...rest] : rest;
+}
+
 /**
  * Groups as swipeable cards: one slide per metric. Every card has its group
  * heading and stretches to its grid row, so side-by-side cards line up.
  */
 function GroupCards({
-  metrics,
+  groups,
   renderSlide,
+  action,
 }: {
-  metrics: Metric[];
+  groups: Group[];
   renderSlide: (metric: Metric) => ReactNode;
+  /** Shown beside the group heading (e.g. "View on map" for Memory). */
+  action?: ReactNode;
 }) {
+  if (!groups.length) return null;
   return (
     <div className="grid animate-enter gap-x-4 md:grid-cols-2">
-      {groupMetrics(metrics).map((g) => (
-        <Section key={g.group} title={g.group} className="flex flex-col">
+      {groups.map((g) => (
+        <Section key={g.group} title={g.group} action={action} className="flex flex-col">
           <SwipeCards label={g.group} slides={slidesOf(g.metrics)}>
             {g.metrics.map((metric) => (
               <div key={metric.id}>{renderSlide(metric)}</div>
@@ -69,25 +88,47 @@ function GroupCards({
 
 // ─── Month: a mini calendar per metric ───────────────────────────────────────
 
-export function MonthView({ metrics, records, start, end, today }: ViewProps) {
+type MonthProps = ViewProps & { groups: Group[]; photosByDay: Record<string, DayPhoto[]>; action?: ReactNode };
+
+/** Month cards for the given groups. The Memory calendar shows photo thumbnails. */
+export function MonthView({ groups, records, start, end, today, photosByDay, action }: MonthProps) {
   const dates = eachDay(start, end);
   return (
     <GroupCards
-      metrics={metrics}
+      groups={groups}
+      action={action}
       renderSlide={(metric) => (
         <>
           <div className="mx-auto max-w-72">
-            <MonthGrid
-              metric={metric}
-              records={records}
-              start={start}
-              end={end}
-              today={today}
-              reference={referenceFor(metric, records, dates)}
-            />
+            {metric.id === "memory" ? (
+              <MemoryMonthGrid
+                hue={metric.hue}
+                offset={weekdayIndex(start)}
+                days={dates.map((date) => {
+                  const future = date > today;
+                  return {
+                    date,
+                    label: formatDayMonth(date),
+                    state: cellState(metric, future ? null : valueOn(metric, records, date), 1),
+                    photos: photosByDay[date] ?? [],
+                    future,
+                    isToday: date === today,
+                  };
+                })}
+              />
+            ) : (
+              <MonthGrid
+                metric={metric}
+                records={records}
+                start={start}
+                end={end}
+                today={today}
+                reference={referenceFor(metric, records, dates)}
+              />
+            )}
           </div>
           <p className="mt-3 text-center text-footnote text-label-2">
-            {summaryText(metric, records, dates, today)}
+            <DurationText text={summaryText(metric, records, dates, today)} />
           </p>
         </>
       )}
@@ -147,16 +188,17 @@ function YearGrid({ metric, records, start, end, today }: ViewProps & { metric: 
   );
 }
 
-export function YearView(props: ViewProps) {
+export function YearView({ groups, action, ...props }: ViewProps & { groups: Group[]; action?: ReactNode }) {
   const dates = eachDay(props.start, props.end);
   return (
     <GroupCards
-      metrics={props.metrics}
+      groups={groups}
+      action={action}
       renderSlide={(metric) => (
         <>
           <YearGrid {...props} metric={metric} />
           <p className="mt-3 text-center text-footnote text-label-2">
-            {summaryText(metric, props.records, dates, props.today)}
+            <DurationText text={summaryText(metric, props.records, dates, props.today)} />
           </p>
         </>
       )}
@@ -196,7 +238,13 @@ export function DayValues({
           className="size-5 shrink-0"
         />
         <span className="min-w-0 flex-1 text-body break-words">{metric.label}</span>
-        <span className="shrink-0 text-right text-body text-label-2">{formatMetricValue(metric, value)}</span>
+        <span className="shrink-0 text-right text-body text-label-2">
+          {metric.format.style === "duration" && typeof value === "number" ? (
+            <Duration minutes={value} />
+          ) : (
+            formatMetricValue(metric, value)
+          )}
+        </span>
       </div>
     );
   };
@@ -207,7 +255,7 @@ export function DayValues({
         <p className="mb-6 px-4 text-subhead text-label-2">Nothing was logged on {formatDayMonth(date)}.</p>
       )}
       <div className="grid gap-x-4 md:grid-cols-2">
-      {groupMetrics(metrics).map((g) => {
+      {memoryFirst(metrics).map((g) => {
         const nutrition = g.metrics.every((m) => NUTRITION_IDS.has(m.id));
         const calories = g.metrics.find((m) => m.id === "calories");
         const showMemory = g.group === "Memory" && (memory?.text || memory?.photos.length);

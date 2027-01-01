@@ -10,7 +10,7 @@ import { PeriodControls } from "@/components/viz/PeriodControls";
 import { RankedBars } from "@/components/viz/RankedBars";
 import { StatRow, StatTile } from "@/components/viz/StatTile";
 import { getAppSettings } from "@/lib/data/app-settings";
-import { getDayRecords, getOptionCounts, getSpendingByCategory, getTopPeople } from "@/lib/data/records";
+import { getAllOptionCounts, getDayRecords, getSpendingByCategory, getTopPeople } from "@/lib/data/records";
 import { getTrackers } from "@/lib/data/trackers";
 import { addDays, eachDay, logicalDate, periodLabel, periodRange, shiftPeriod } from "@/lib/dates";
 import { computeInsights, weekStats } from "@/lib/insights";
@@ -52,26 +52,22 @@ async function StatsContent({ searchParams }: { searchParams: PageProps<"/stats"
   const lastWeek = addDays(periodRange("week", today).start, -7);
   const weekBefore = addDays(lastWeek, -7);
 
-  const [allRecords, spending, topPeople, trackers, settings, [lastTop], [beforeTop]] = await Promise.all([
-    getDayRecords(),
-    getSpendingByCategory(start, end),
-    getTopPeople(start, end),
-    getTrackers(),
-    getAppSettings(),
-    getTopPeople(lastWeek, addDays(lastWeek, 6), 1),
-    getTopPeople(weekBefore, addDays(weekBefore, 6), 1),
-  ]);
+  // All in parallel: one round trip's wait, whatever the number of queries.
+  // Multiple-choice trackers: which options were picked most this period (optionCounts).
+  const [allRecords, spending, topPeople, trackers, settings, [lastTop], [beforeTop], optionCounts] =
+    await Promise.all([
+      getDayRecords(),
+      getSpendingByCategory(start, end),
+      getTopPeople(start, end),
+      getTrackers(),
+      getAppSettings(),
+      getTopPeople(lastWeek, addDays(lastWeek, 6), 1),
+      getTopPeople(weekBefore, addDays(weekBefore, 6), 1),
+      getAllOptionCounts(start, end),
+    ]);
   const records = toRecordMap(allRecords);
   const firstDate = allRecords[0]?.date ?? null;
   const metrics = getMetrics(trackers, settings.goals);
-
-  // Multiple-choice trackers: which options were picked most this period.
-  const choiceTrackers = trackers.filter((t) => t.type === "multi_select");
-  const optionCounts = new Map(
-    await Promise.all(
-      choiceTrackers.map(async (t) => [t.id, await getOptionCounts(t.id, start, end)] as const),
-    ),
-  );
 
   const elapsed = dates.filter((d) => d <= today);
   const loggedDays = elapsed.filter((d) => isLogged(metrics, records.get(d))).length;

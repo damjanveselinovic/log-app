@@ -131,3 +131,30 @@ export function ChevronRightIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function MapPinIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" />
+      <circle cx="12" cy="10" r="2.3" />
+    </Icon>
+  );
+}
+
+export function MapIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9 4.5 3.5 6.5v13l5.5-2 6 2 5.5-2v-13l-5.5 2z" />
+      <path d="M9 4.5v13M15 6.5v13" />
+    </Icon>
+  );
+}
+
+/** The "current location" arrow, as in Maps. */
+export function LocationArrowIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M20 4 4 10.6l6.9 2.5 2.5 6.9z" />
+    </Icon>
+  );
+}

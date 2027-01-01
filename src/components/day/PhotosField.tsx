@@ -1,18 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { PhotoViewer } from "@/components/photos/PhotoViewer";
+import { LazyPhotoViewer as PhotoViewer } from "@/components/photos/LazyPhotoViewer";
 import { buttonClasses } from "@/components/ui/Button";
-import { PlusIcon, XIcon } from "@/components/ui/icons";
+import { MapPinIcon, PlusIcon, XIcon } from "@/components/ui/icons";
+import { LocationSheet } from "@/components/photos/LocationSheet";
 import { preparePhoto } from "@/lib/client/compress-image";
+import { readPhotoMeta, type PhotoMetaRead } from "@/lib/client/photo-meta";
 import { formatDayMonth } from "@/lib/dates";
-import { PHOTOS_PER_DAY, photoUrl, type DayPhoto } from "@/lib/photos";
+import { hasLocation, PHOTOS_PER_DAY, photoUrl, type DayPhoto } from "@/lib/photos";
 
 /** A photo picked on this device that isn't saved yet. */
 type Upload = {
   key: number;
   photo: Blob;
   thumb: Blob;
+  /** When and where it was taken, read from the original file before compression. */
+  meta: PhotoMetaRead;
   preview: string;
   state: "uploading" | "error";
   message?: string;
@@ -22,8 +26,10 @@ let nextKey = 1;
 
 /**
  * The day's photos. Each picked photo is prepared on the device (compressed
- * JPEG + square thumbnail) and uploaded right away, one at a time. A failed
- * upload stays in the grid, from memory, with Retry and Discard.
+ * JPEG + square thumbnail, no metadata) and uploaded right away, one at a
+ * time, with the capture time and location read from the original. A failed
+ * upload stays in the grid, from memory, with Retry and Discard. Photos that
+ * arrive without a location get one question for the whole batch.
  */
 export function PhotosField({ date, initialPhotos }: { date: string; initialPhotos: DayPhoto[] }) {
   const [photos, setPhotos] = useState(initialPhotos);
@@ -32,6 +38,8 @@ export function PhotosField({ date, initialPhotos }: { date: string; initialPhot
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
   const [removing, setRemoving] = useState<number | null>(null);
+  /** Photos to ask a location for, and why: right after adding them, or from "Add location". */
+  const [asking, setAsking] = useState<number[] | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Free preview memory when leaving the page.
@@ -47,19 +55,30 @@ export function PhotosField({ date, initialPhotos }: { date: string; initialPhot
       patch === null ? list.filter((u) => u.key !== key) : list.map((u) => (u.key === key ? { ...u, ...patch } : u)),
     );
 
-  const send = async (upload: Upload) => {
+  const withoutLocation = photos.filter((p) => !hasLocation(p));
+  const updatePhoto = (photo: DayPhoto) => setPhotos((list) => list.map((p) => (p.id === photo.id ? photo : p)));
+
+  /** Uploads one photo. Returns the saved photo, or null if it failed (it stays in the grid to retry). */
+  const send = async (upload: Upload): Promise<DayPhoto | null> => {
     patchUpload(upload.key, { state: "uploading", message: undefined });
     try {
       const form = new FormData();
       form.set("date", date);
       form.set("photo", upload.photo, "photo.jpg");
       form.set("thumb", upload.thumb, "thumb.jpg");
+      if (upload.meta.takenAt) form.set("takenAt", upload.meta.takenAt);
+      if (upload.meta.location) {
+        form.set("lat", String(upload.meta.location.lat));
+        form.set("lng", String(upload.meta.location.lng));
+      }
       const res = await fetch("/api/photos", { method: "POST", body: form });
       const body = (await res.json().catch(() => ({}))) as { photo?: DayPhoto; error?: string };
       if (!res.ok || !body.photo) throw new Error(body.error ?? "The photo wasn't saved.");
-      setPhotos((list) => [...list, body.photo as DayPhoto]);
+      const saved = body.photo;
+      setPhotos((list) => [...list, saved]);
       URL.revokeObjectURL(upload.preview);
       patchUpload(upload.key, null);
+      return saved;
     } catch (err) {
       const offline = typeof navigator !== "undefined" && !navigator.onLine;
       patchUpload(upload.key, {
@@ -70,7 +89,14 @@ export function PhotosField({ date, initialPhotos }: { date: string; initialPhot
             ? err.message
             : "Couldn't reach the server.",
       });
+      return null;
     }
+  };
+
+  /** Retry from the grid; a photo saved now without a location gets the question too. */
+  const retry = async (upload: Upload) => {
+    const saved = await send(upload);
+    if (saved && !hasLocation(saved)) setAsking([saved.id]);
   };
 
   const choose = async (files: File[]) => {
@@ -80,9 +106,12 @@ export function PhotosField({ date, initialPhotos }: { date: string; initialPhot
       setError(`A day can hold up to ${PHOTOS_PER_DAY} photos, so ${files.length - picked.length} weren't added.`);
     }
     setPreparing(true);
+    const missing: number[] = [];
     // Prepare and upload in order, one at a time (phones have little memory to spare).
     for (const file of picked) {
       let prepared: { photo: Blob; thumb: Blob };
+      // Metadata first: compression drops it (as it should, for the stored file).
+      const meta = await readPhotoMeta(file);
       try {
         prepared = await preparePhoto(file);
       } catch {
@@ -92,13 +121,17 @@ export function PhotosField({ date, initialPhotos }: { date: string; initialPhot
       const upload: Upload = {
         key: nextKey++,
         ...prepared,
+        meta,
         preview: URL.createObjectURL(prepared.thumb),
         state: "uploading",
       };
       setUploads((list) => [...list, upload]);
-      await send(upload);
+      const saved = await send(upload);
+      if (saved && !hasLocation(saved)) missing.push(saved.id);
     }
     setPreparing(false);
+    // One question for the whole batch.
+    if (missing.length) setAsking(missing);
   };
 
   const remove = async (photo: DayPhoto) => {
@@ -186,7 +219,7 @@ export function PhotosField({ date, initialPhotos }: { date: string; initialPhot
                 <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/45 p-1 text-center">
                   <button
                     type="button"
-                    onClick={() => void send(upload)}
+                    onClick={() => void retry(upload)}
                     className="min-h-9 rounded-full bg-white px-3 text-footnote font-semibold text-black active:scale-95"
                   >
                     Retry
@@ -222,6 +255,18 @@ export function PhotosField({ date, initialPhotos }: { date: string; initialPhot
             {photos.length + uploads.length} of {PHOTOS_PER_DAY}
           </span>
         )}
+        {withoutLocation.length > 0 && !preparing && (
+          <button
+            type="button"
+            onClick={() => setAsking(withoutLocation.map((p) => p.id))}
+            className="ml-auto flex min-h-9 items-center gap-1 text-footnote font-medium text-accent active:opacity-60"
+          >
+            <MapPinIcon size={15} strokeWidth={2} />
+            {photos.length === 1
+              ? "Add location"
+              : `Add location to ${withoutLocation.length} ${withoutLocation.length === 1 ? "photo" : "photos"}`}
+          </button>
+        )}
       </div>
 
       {(error || uploads.some((u) => u.state === "error")) && (
@@ -236,6 +281,20 @@ export function PhotosField({ date, initialPhotos }: { date: string; initialPhot
           start={viewing}
           label={`Photos from ${formatDayMonth(date)}`}
           onClose={() => setViewing(null)}
+          onPhotoChange={updatePhoto}
+        />
+      )}
+
+      {asking && (
+        <LocationSheet
+          ids={asking}
+          mode="missing"
+          onClose={() => setAsking(null)}
+          onSaved={(location) =>
+            setPhotos((list) =>
+              list.map((p) => (asking.includes(p.id) ? { ...p, lat: location?.lat ?? null, lng: location?.lng ?? null } : p)),
+            )
+          }
         />
       )}
     </div>

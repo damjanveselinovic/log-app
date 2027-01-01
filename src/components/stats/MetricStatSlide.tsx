@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
+import { Duration, DurationText } from "@/components/ui/Duration";
 import { DataTable } from "@/components/viz/DataTable";
-import { MetricBarChart } from "@/components/viz/MetricBarChart";
+import { LazyBarChart } from "@/components/viz/LazyBarChart";
 import { MonthGrid } from "@/components/viz/MonthGrid";
 import { StatRow, StatTile } from "@/components/viz/StatTile";
 import { formatDayMonth, formatWeekdayShort } from "@/lib/dates";
@@ -21,10 +22,15 @@ const plural = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}
 
 const days = (n: number) => (n === 1 ? "day" : "days");
 
-/** Big numbers carry no unit; it goes in the caption ("kcal", "RSD · 12 Dec"). */
+/**
+ * Big numbers carry no unit; it goes in the caption ("kcal", "RSD · 12 Dec").
+ * Durations keep their small h/m inline, Screen Time style.
+ */
 function Tiles({ metric, s }: { metric: Metric; s: MetricSummary }) {
-  const parts = (v: number) => formatParts(metric.format, v, { compact: v >= 100_000 });
-  const unit = metric.kind === "scale" ? "out of 10" : parts(0).unit;
+  const formatted = (v: number) => formatParts(metric.format, v, { compact: v >= 100_000 });
+  const parts = (v: number): { value: ReactNode; unit?: string } =>
+    metric.format.style === "duration" ? { value: <Duration minutes={v} /> } : formatted(v);
+  const unit = metric.kind === "scale" ? "out of 10" : formatted(0).unit;
 
   if (metric.kind === "boolean" || metric.kind === "text") {
     return (
@@ -106,15 +112,18 @@ export function MetricStatSlide({
 
   const tableRows = points
     .filter((p) => p.value !== null)
-    .map((p) => ({
-      label: period === "year" ? p.label : `${formatWeekdayShort(p.key)} ${formatDayMonth(p.key)}`,
-      value:
+    .map((p) => {
+      const text =
         period === "year"
           ? countable
             ? plural(p.value as number, "day")
             : formatValue(metric.format, p.value as number)
-          : formatMetricValue(metric, valueOn(metric, records, p.key)),
-    }));
+          : formatMetricValue(metric, valueOn(metric, records, p.key));
+      return {
+        label: period === "year" ? p.label : `${formatWeekdayShort(p.key)} ${formatDayMonth(p.key)}`,
+        value: metric.format.style === "duration" ? <DurationText text={text} /> : text,
+      };
+    });
 
   return (
     <>
@@ -135,7 +144,7 @@ export function MetricStatSlide({
             />
           </div>
         ) : (
-          <MetricBarChart
+          <LazyBarChart
             points={points}
             period={period}
             hue={metric.hue}

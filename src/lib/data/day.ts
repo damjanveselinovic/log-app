@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { asc, count, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   dayPeople,
@@ -22,9 +22,11 @@ import {
   type DayFields,
   type ExerciseOption,
   type PersonOption,
+  type SetInput,
   type TrackerDef,
   type TrackerValue,
 } from "@/lib/day";
+import { photoJson, photoRelationColumns, toDayPhoto } from "@/lib/data/photo-rows";
 import type { DayPhoto } from "@/lib/photos";
 
 export type DayEditorData = {
@@ -38,7 +40,10 @@ export type DayEditorData = {
   syncedAt: string | null;
 };
 
-/** Exercises, most used first, each with the sets of its latest workout before `date`. */
+/**
+ * Exercises, most used first, each with the sets of its latest workout before `date`.
+ * Two queries in parallel (the latest sets come back already grouped), no second round trip.
+ */
 async function getExerciseOptions(date: string): Promise<ExerciseOption[]> {
   const db = getDb();
   const uses = count(workoutExercises.id);
@@ -49,46 +54,21 @@ async function getExerciseOptions(date: string): Promise<ExerciseOption[]> {
       .leftJoin(workoutExercises, eq(workoutExercises.exerciseId, exercises.id))
       .groupBy(exercises.id)
       .orderBy(desc(uses), asc(exercises.name)),
-    db
-      .selectDistinctOn([workoutExercises.exerciseId], {
-        exerciseId: workoutExercises.exerciseId,
-        workoutExerciseId: workoutExercises.id,
-        date: days.date,
-      })
-      .from(workoutExercises)
-      .innerJoin(days, eq(days.id, workoutExercises.dayId))
-      .where(lt(days.date, date))
-      .orderBy(workoutExercises.exerciseId, desc(days.date), desc(workoutExercises.id)),
+    db.execute<{ exercise_id: number; date: string; sets: SetInput[] }>(sql`
+      select distinct on (we.exercise_id) we.exercise_id, d.date::text as date,
+        coalesce(
+          (select json_agg(json_build_object('reps', s.reps, 'weightKg', s.weight_kg::float8) order by s.sort_order, s.id)
+           from ${workoutSets} s where s.workout_exercise_id = we.id),
+          '[]'
+        ) as sets
+      from ${workoutExercises} we
+      join ${days} d on d.id = we.day_id
+      where d.date < ${date}
+      order by we.exercise_id, d.date desc, we.id desc
+    `),
   ]);
 
-  const sets = latest.length
-    ? await db
-        .select({
-          workoutExerciseId: workoutSets.workoutExerciseId,
-          reps: workoutSets.reps,
-          weightKg: workoutSets.weightKg,
-        })
-        .from(workoutSets)
-        .where(
-          inArray(
-            workoutSets.workoutExerciseId,
-            latest.map((l) => l.workoutExerciseId),
-          ),
-        )
-        .orderBy(asc(workoutSets.sortOrder), asc(workoutSets.id))
-    : [];
-
-  const lastByExercise = new Map(
-    latest.map((l) => [
-      l.exerciseId,
-      {
-        date: l.date,
-        sets: sets
-          .filter((s) => s.workoutExerciseId === l.workoutExerciseId)
-          .map((s) => ({ reps: s.reps, weightKg: s.weightKg })),
-      },
-    ]),
-  );
+  const lastByExercise = new Map(latest.rows.map((l) => [Number(l.exercise_id), { date: l.date, sets: l.sets }]));
   return list.map((e) => ({ ...e, last: lastByExercise.get(e.id) ?? null }));
 }
 
@@ -111,7 +91,7 @@ export async function getDayEditorData(date: string): Promise<DayEditorData> {
           with: { sets: { orderBy: [asc(workoutSets.sortOrder), asc(workoutSets.id)] } },
         },
         trackerValues: true,
-        photos: { columns: { id: true, thumbKey: true }, orderBy: [asc(dayPhotos.createdAt), asc(dayPhotos.id)] },
+        photos: { columns: photoRelationColumns, orderBy: [asc(dayPhotos.createdAt), asc(dayPhotos.id)] },
       },
     }),
     // Most-seen people first, so the usual suspects are one tap away.
@@ -181,7 +161,7 @@ export async function getDayEditorData(date: string): Promise<DayEditorData> {
     categories: categoryRows,
     exercises: exerciseOptions,
     trackers: trackerDefs,
-    photos: day?.photos.map((p) => ({ id: p.id, thumb: p.thumbKey !== null })) ?? [],
+    photos: day?.photos.map((p) => toDayPhoto(p, date)) ?? [],
     syncedAt: day?.syncedAt?.toISOString() ?? null,
   };
 }
@@ -192,11 +172,11 @@ export async function getDayMemory(date: string): Promise<{ text: string | null;
   const row = await getDb().query.days.findFirst({
     where: eq(days.date, date),
     columns: { memoryText: true },
-    with: { photos: { columns: { id: true, thumbKey: true }, orderBy: [asc(dayPhotos.createdAt), asc(dayPhotos.id)] } },
+    with: { photos: { columns: photoRelationColumns, orderBy: [asc(dayPhotos.createdAt), asc(dayPhotos.id)] } },
   });
   return {
     text: row?.memoryText?.trim() || null,
-    photos: row?.photos.map((p) => ({ id: p.id, thumb: p.thumbKey !== null })) ?? [],
+    photos: row?.photos.map((p) => toDayPhoto(p, date)) ?? [],
   };
 }
 
@@ -214,10 +194,10 @@ export async function getOnThisDay(date: string): Promise<PastMemory[]> {
   const leap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
   if (month === 2 && day === 28 && !leap(year)) monthDays.push("02-29");
 
-  const { rows } = await getDb().execute<{ date: string; text: string | null; photos: { id: number; thumb: boolean }[] }>(sql`
+  const { rows } = await getDb().execute<{ date: string; text: string | null; photos: DayPhoto[] }>(sql`
     select d.date::text as date, nullif(trim(d.memory_text), '') as text,
       coalesce(
-        json_agg(json_build_object('id', p.id, 'thumb', p.thumb_key is not null) order by p.created_at, p.id)
+        json_agg(${photoJson} order by p.created_at, p.id)
           filter (where p.id is not null),
         '[]'
       ) as photos

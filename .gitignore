@@ -37,6 +37,9 @@ yarn-error.log*
 # local photo storage in development (stand-in for Vercel Blob)
 /.data/
 
+# copied from node_modules before dev/build (scripts/copy-map-worker.mjs)
+/public/vendor/
+
 # vercel
 .vercel
 

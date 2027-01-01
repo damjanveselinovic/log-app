@@ -21,8 +21,8 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 
 | Script                | What it does                                       |
 | --------------------- | -------------------------------------------------- |
-| `npm run dev`         | Dev server                                         |
-| `npm run build`       | Production build                                   |
+| `npm run dev`         | Dev server (first copies MapLibre's worker to `public/vendor/`) |
+| `npm run build`       | Production build (same copy step)                  |
 | `npm run lint`        | ESLint                                             |
 | `npm run typecheck`   | TypeScript                                         |
 | `npm run db:generate` | New SQL migration after editing `src/db/schema.ts` |
@@ -49,7 +49,9 @@ Next.js, default build settings). `vercel.json` pins functions to `fra1`
   re-encoded at a lower quality before upload.
 - **Rate limits** key on `x-vercel-forwarded-for`, which Vercel sets and clients
   can't spoof.
-- **Security headers** come from `next.config.ts`.
+- **Security headers** come from `next.config.ts`. Location access is allowed for
+  this site only (`geolocation=(self)`), for "Use Current Location" on photos; it
+  works over HTTPS (Vercel) and on localhost, not over plain http on the LAN.
 - Migrations aren't run by the build: run `npm run db:migrate` locally before
   deploying a change that adds one.
 
@@ -96,7 +98,18 @@ it isn't applied; revisit when drizzle-kit 1.0 is stable.
 - `src/lib/day.ts`: shared types and limits for a day (fields, workout, custom tracker values)
 - `src/lib/server/day-writes.ts`: all writes for a day (one batch = one transaction), adding and removing photos
 - `src/components/day/`: the Today editor, the workout sheet, the photos field, On this day, and the autosave store
-- `src/components/photos/`: photo grid and full-screen viewer (editor, calendar, memories)
+- `src/components/photos/`: photo grid, full-screen viewer (swipe, pinch/tap zoom, date overlay, location button; loaded on demand) and the location sheet
+- `src/lib/client/photo-meta.ts`: reads capture time and GPS from a photo's EXIF on the device, before compression (exifr "lite")
+- `src/lib/client/photo-location.ts`: save a location, current position, last place chosen
+- `src/components/map/`: photo map (thumbnail pins, clustering) and the place picker; MapLibre GL loaded only when a map opens
+- `src/lib/client/map/style.ts`: the Apple-Maps-like light and dark map styles on OpenFreeMap vector tiles (no API key)
+- `src/app/(app)/map`: "View on map" (`?view=month|year&date=…` or `?view=all`)
+- `scripts/copy-map-worker.mjs`: copies MapLibre's web worker to `public/vendor/` before dev and build (not committed)
+- `src/components/calendar/MemoryMonthGrid.tsx`: the Memory month with photo thumbnails
+- `src/components/ui/Duration.tsx`, `DurationInput.tsx`: screen time as "5h 49m" with small units, and its input
+- `src/components/viz/LazyBarChart.tsx`: charts drawn only when scrolled into view
+- `src/components/nav/RefreshOnReturn.tsx`: fresh data when you come back to the app (after a sync)
+- `src/lib/server/db-wake.ts`: wakes Neon as soon as a signed-in request arrives
 - `src/lib/actions/settings.ts`: custom trackers, people, categories and exercises
 - `src/app/api/photos`: owner-only photo upload (`POST`, photo + thumbnail); `/api/photos/[id]`: download (`?size=thumb`) and delete
 - `src/lib/server/photo-store.ts`: photo storage (private Vercel Blob; `.data/photos` in local development)
@@ -106,7 +119,7 @@ it isn't applied; revisit when drizzle-kit 1.0 is stable.
 - `src/lib/insights.ts`: weekly recap and insights for Stats (comparisons need 5+ days per side; never worded as causes)
 - `src/lib/achievements.ts` + `src/components/achievements/`: achievements computed from your logs, with original badge artwork
 - `src/components/calendar/YearInPixels.tsx`: Year in Pixels (Calendar → Year)
-- `src/lib/server/fun-facts.ts`: "Fun fact of the day" from Wikipedia's "On this day" (cached a day, grim topics filtered out)
+- `src/lib/server/fun-facts.ts`: "Fun fact of the day" from Wikipedia's "On this day", stored per calendar day in the `fun_facts` table (tomorrow's is fetched in advance; grim topics filtered out)
 
 ## Conventions
 
@@ -115,3 +128,10 @@ it isn't applied; revisit when drizzle-kit 1.0 is stable.
 - Every Server Action, data loader and Route Handler re-checks auth; the proxy is only the first gate.
 - Custom trackers become metrics (`trackerMetric` in `src/lib/metrics.ts`), so Calendar and Stats need no changes for them.
 - Photos are compressed to JPEG on the device (max 1600 px, plus a 192 px square thumbnail) before upload; the server only accepts JPEG. Up to 12 per day.
+- Stored photos carry no metadata. Capture time (camera wall-clock, no time zone) and location live in `day_photos` (`taken_at`, `lat`, `lng`, `location_source`: photo / device / map).
+
+## Credits
+
+- Avatar art: "Lorelei" by Lisa Wischofsky (CC0), via DiceBear (MIT)
+- Maps: MapLibre GL JS (BSD-3-Clause); tiles and fonts from OpenFreeMap; map data © OpenMapTiles, © OpenStreetMap contributors (shown in the map's "i" button)
+- EXIF reading: exifr (MIT)

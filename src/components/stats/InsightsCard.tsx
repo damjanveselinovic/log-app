@@ -1,4 +1,5 @@
 import { Card, Section } from "@/components/ui/Card";
+import { DurationText } from "@/components/ui/Duration";
 import { MIN_DAYS_PER_SIDE, type Insight } from "@/lib/insights";
 import { hueVar, type HueName } from "@/lib/metrics";
 
@@ -44,7 +45,7 @@ function InsightRow({ insight }: { insight: Insight }) {
           <li key={side.label}>
             <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3">
               <span className="text-subhead break-words">
-                {side.label}
+                <DurationText text={side.label} />
                 <span className="text-label-2">
                   {" "}
                   · {side.days} {side.days === 1 ? "day" : "days"}

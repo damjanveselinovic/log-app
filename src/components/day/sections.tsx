@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Card, Section } from "@/components/ui/Card";
 import { FieldRow, Unit } from "@/components/ui/FieldRow";
+import { DurationInput } from "@/components/ui/DurationInput";
 import { ChevronRightIcon } from "@/components/ui/icons";
 import { NumberInput } from "@/components/ui/NumberInput";
 import { ScalePicker } from "@/components/ui/ScalePicker";
@@ -188,18 +189,6 @@ export function ActivitySection({
   store,
   syncedAt,
 }: SectionProps & { syncedAt: string | null }) {
-  const minutes = fields.screenTimeMinutes;
-  const hours = minutes === null ? null : Math.floor(minutes / 60);
-  const mins = minutes === null ? null : minutes % 60;
-
-  const setScreenTime = (h: number | null, m: number | null) => {
-    const total = h === null && m === null ? null : (h ?? 0) * 60 + (m ?? 0);
-    store.setFields(
-      { screenTimeMinutes: total === null ? null : Math.min(LIMITS.screenTimeMinutes, total) },
-      DEBOUNCE.typing,
-    );
-  };
-
   return (
     <Section
       title="Activity"
@@ -221,25 +210,13 @@ export function ActivitySection({
           />
         </FieldRow>
         <FieldRow label="Screen time" htmlFor="field-screen-h">
-          <NumberInput
+          <DurationInput
             id="field-screen-h"
-            aria-label="Screen time hours"
-            value={hours}
-            max={24}
-            placeholder="–"
-            className="w-8"
-            onValueChange={(h) => setScreenTime(h, mins)}
+            label="Screen time"
+            minutes={fields.screenTimeMinutes}
+            max={LIMITS.screenTimeMinutes}
+            onChange={(screenTimeMinutes) => store.setFields({ screenTimeMinutes }, DEBOUNCE.typing)}
           />
-          <Unit>h</Unit>
-          <NumberInput
-            aria-label="Screen time minutes"
-            value={mins}
-            max={59}
-            placeholder="–"
-            className="w-8"
-            onValueChange={(m) => setScreenTime(hours, m)}
-          />
-          <Unit>min</Unit>
         </FieldRow>
       </Card>
     </Section>

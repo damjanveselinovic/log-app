@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { cx } from "@/lib/cx";
 import { photoUrl, type DayPhoto } from "@/lib/photos";
-import { PhotoViewer } from "./PhotoViewer";
+import { LazyPhotoViewer as PhotoViewer } from "./LazyPhotoViewer";
 
 /** Square thumbnails; tapping one opens the full-screen viewer. Read-only. */
 export function PhotoGrid({ photos, label, className }: { photos: DayPhoto[]; label: string; className?: string }) {

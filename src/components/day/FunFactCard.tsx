@@ -27,7 +27,7 @@ export function FunFactCard({ facts, date }: { facts: FunFact[]; date: string })
           <p className="text-footnote font-semibold tracking-wide text-label-2 uppercase">
             {fact.year !== null ? `${onThisDay}, ${fact.year}` : onThisDay}
           </p>
-          <p className="mt-1.5 text-body break-words">{fact.text}</p>
+          <p className="mt-1.5 text-body break-words italic">{fact.text}</p>
           {fact.url && (
             <a
               href={fact.url}
