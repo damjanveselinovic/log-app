@@ -1,4 +1,7 @@
-import { PHOTO_MAX_SIDE, PHOTO_QUALITY, THUMB_QUALITY, THUMB_SIDE } from "@/lib/photos";
+import { PHOTO_MAX_BYTES, PHOTO_MAX_SIDE, PHOTO_QUALITY, THUMB_QUALITY, THUMB_SIDE } from "@/lib/photos";
+
+/** Lower qualities to try if a photo comes out over the upload cap (very rare at 1600px). */
+const FALLBACK_QUALITIES = [0.7, 0.55, 0.4];
 
 /**
  * Prepares a photo on the device before upload:
@@ -15,9 +18,15 @@ export async function preparePhoto(file: Blob): Promise<{ photo: Blob; thumb: Bl
     if (!width || !height) throw new Error("Empty image");
 
     const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(width, height));
-    const photo = await encode(Math.round(width * scale), Math.round(height * scale), PHOTO_QUALITY, (ctx, w, h) =>
-      ctx.drawImage(source, 0, 0, w, h),
-    );
+    const encodePhoto = (quality: number) =>
+      encode(Math.round(width * scale), Math.round(height * scale), quality, (ctx, w, h) =>
+        ctx.drawImage(source, 0, 0, w, h),
+      );
+    let photo = await encodePhoto(PHOTO_QUALITY);
+    for (const quality of FALLBACK_QUALITIES) {
+      if (photo.size <= PHOTO_MAX_BYTES) break;
+      photo = await encodePhoto(quality);
+    }
 
     const side = Math.min(width, height);
     const thumbSide = Math.min(THUMB_SIDE, side);

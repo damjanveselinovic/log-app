@@ -25,13 +25,13 @@ export async function unauthorizedResponse(): Promise<Response | null> {
     : Response.json({ error: "Unauthorized" }, { status: 401 });
 }
 
-/** Best-effort client IP. Netlify sets x-nf-client-connection-ip, which clients can't spoof. */
+/**
+ * Client IP for rate limits. On Vercel, x-vercel-forwarded-for is set by the
+ * platform (a client can't supply its own), and Vercel also overwrites
+ * x-real-ip and x-forwarded-for. The fallbacks only matter in local development.
+ */
 export async function clientIp(): Promise<string> {
   const h = await headers();
-  return (
-    h.get("x-nf-client-connection-ip") ??
-    h.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    h.get("x-real-ip") ??
-    "unknown"
-  );
+  const first = (name: string) => h.get(name)?.split(",")[0]?.trim() || null;
+  return first("x-vercel-forwarded-for") ?? first("x-real-ip") ?? first("x-forwarded-for") ?? "unknown";
 }

@@ -59,7 +59,6 @@ export const LIMITS = {
   trackerOptions: 30,
   optionLabel: 40,
   categoryName: 40,
-  photoBytes: 6 * 1024 * 1024,
 } as const;
 
 // ─── Gym ─────────────────────────────────────────────────────────────────────

@@ -1,7 +1,7 @@
 # Log
 
 Personal daily-tracking PWA. Next.js 16 (App Router, Cache Components), TypeScript,
-Tailwind v4, Neon Postgres + Drizzle, Netlify.
+Tailwind v4, Neon Postgres + Drizzle, Vercel (Hobby) with Vercel Blob for photos.
 
 ## Setup
 
@@ -30,14 +30,32 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 | `npm run db:seed`     | Seed default data                                  |
 | `npm run db:studio`   | Browse the database                                |
 
-## Deploying (Netlify)
+## Deploying (Vercel)
 
-Netlify builds from the GitHub repo (`netlify.toml`: `npm run build`, Node 22) and
-adds its Next.js runtime automatically. Photos go to Netlify Blobs with no setup.
-Set these in Netlify → Site configuration → Environment variables (never in git):
-`DATABASE_URL`, `APP_PASSWORD`, `SESSION_SECRET`, `SYNC_TOKEN`.
-Migrations aren't run by the build: run `npm run db:migrate` locally before
-deploying a change that adds one.
+Vercel builds from the GitHub repo on every push to `main` (framework preset
+Next.js, default build settings). `vercel.json` pins functions to `fra1`
+(Frankfurt), next to the Neon database (`eu-central-1`); Hobby allows one region.
+
+- **Environment variables** (Project → Settings → Environment Variables, never in
+  git): `DATABASE_URL`, `APP_PASSWORD`, `SESSION_SECRET`, `SYNC_TOKEN`.
+- **Photos**: a Vercel Blob store created with **Private** access (it can't be
+  changed later) and connected to the project. Connecting adds `BLOB_STORE_ID`;
+  the SDK then authenticates with Vercel's short-lived OIDC token, so there is no
+  long-lived storage secret. Blobs have no public URL: `/api/photos/<id>` checks
+  the session and streams the bytes. Hobby includes 1 GB of Blob storage.
+- **Uploads**: Vercel Functions accept request bodies up to 4.5 MB, so the server
+  caps a photo at 3.5 MiB and its thumbnail at 512 KiB (`src/lib/photos.ts`).
+  Photos compressed on the device are usually 250–600 KB; a larger one is
+  re-encoded at a lower quality before upload.
+- **Rate limits** key on `x-vercel-forwarded-for`, which Vercel sets and clients
+  can't spoof.
+- **Security headers** come from `next.config.ts`.
+- Migrations aren't run by the build: run `npm run db:migrate` locally before
+  deploying a change that adds one.
+
+Local development needs none of the Blob setup: photos go to `.data/photos`. To use
+the real store from a laptop instead, set `BLOB_READ_WRITE_TOKEN` in `.env.local`
+(create the token in the store's settings).
 
 ## Sync API (iPhone Shortcut)
 
@@ -81,7 +99,7 @@ it isn't applied; revisit when drizzle-kit 1.0 is stable.
 - `src/components/photos/`: photo grid and full-screen viewer (editor, calendar, memories)
 - `src/lib/actions/settings.ts`: custom trackers, people, categories and exercises
 - `src/app/api/photos`: owner-only photo upload (`POST`, photo + thumbnail); `/api/photos/[id]`: download (`?size=thumb`) and delete
-- `src/lib/server/photo-store.ts`: photo storage (Netlify Blobs; `.data/photos` in local development)
+- `src/lib/server/photo-store.ts`: photo storage (private Vercel Blob; `.data/photos` in local development)
 - `src/app/api/export/[format]`: JSON / CSV export (`/api/export/json`, `/api/export/csv`)
 - `src/lib/settings.ts`, `src/lib/data/app-settings.ts`, `src/lib/actions/app-settings.ts`: goals and avatar (`app_settings` table)
 - `src/lib/avatar.ts`: avatar drawing with DiceBear ("Avataaars" by Pablo Stanley), fully local

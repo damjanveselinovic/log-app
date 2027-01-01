@@ -2,8 +2,7 @@ import type { NextRequest } from "next/server";
 import { getDb } from "@/db";
 import { unauthorizedResponse } from "@/lib/auth/server";
 import { isIsoDate, logicalDate } from "@/lib/dates";
-import { LIMITS } from "@/lib/day";
-import { PHOTOS_PER_DAY } from "@/lib/photos";
+import { PHOTO_MAX_BYTES, PHOTOS_PER_DAY, THUMB_MAX_BYTES, UPLOAD_MAX_BYTES } from "@/lib/photos";
 import { addDayPhoto } from "@/lib/server/day-writes";
 import { getPhotoStore } from "@/lib/server/photo-store";
 
@@ -15,7 +14,6 @@ import { getPhotoStore } from "@/lib/server/photo-store";
  */
 
 const json = (body: object, status = 200) => Response.json(body, { status });
-const THUMB_BYTES = 512 * 1024;
 
 const isJpeg = (bytes: ArrayBuffer) => {
   const head = new Uint8Array(bytes, 0, Math.min(3, bytes.byteLength));
@@ -27,7 +25,7 @@ export async function POST(request: NextRequest) {
   if (denied) return denied;
 
   const declared = Number(request.headers.get("content-length") ?? 0);
-  if (declared > LIMITS.photoBytes + THUMB_BYTES + 64 * 1024) return json({ error: "That photo is too large." }, 413);
+  if (declared > UPLOAD_MAX_BYTES) return json({ error: "That photo is too large." }, 413);
 
   let form: FormData;
   try {
@@ -41,8 +39,8 @@ export async function POST(request: NextRequest) {
   if (typeof date !== "string" || !isIsoDate(date)) return json({ error: "Invalid date" }, 400);
   if (date > logicalDate()) return json({ error: "Future days can't be edited." }, 400);
   if (!(photo instanceof Blob) || !photo.size) return json({ error: "No photo received." }, 400);
-  if (photo.size > LIMITS.photoBytes) return json({ error: "That photo is too large." }, 413);
-  if (thumb !== null && (!(thumb instanceof Blob) || thumb.size > THUMB_BYTES)) {
+  if (photo.size > PHOTO_MAX_BYTES) return json({ error: "That photo is too large." }, 413);
+  if (thumb !== null && (!(thumb instanceof Blob) || thumb.size > THUMB_MAX_BYTES)) {
     return json({ error: "That thumbnail is invalid." }, 400);
   }
 

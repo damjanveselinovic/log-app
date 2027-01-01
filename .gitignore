@@ -34,10 +34,7 @@ yarn-error.log*
 .env*
 !.env.example
 
-# netlify
-.netlify
-
-# local photo storage in development (stand-in for Netlify Blobs)
+# local photo storage in development (stand-in for Vercel Blob)
 /.data/
 
 # vercel

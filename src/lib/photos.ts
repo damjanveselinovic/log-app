@@ -21,5 +21,15 @@ export const PHOTO_QUALITY = 0.82;
 export const THUMB_SIDE = 192;
 export const THUMB_QUALITY = 0.72;
 
+/**
+ * Upload size caps. Vercel Functions refuse request bodies over 4.5 MB, so one
+ * upload (photo + thumbnail + form overhead) must stay below that: 3.5 MiB +
+ * 512 KiB + 64 KiB ≈ 4.26 MB. A compressed photo is far smaller; if one isn't,
+ * the device re-encodes it at a lower quality.
+ */
+export const PHOTO_MAX_BYTES = 3.5 * 1024 * 1024;
+export const THUMB_MAX_BYTES = 512 * 1024;
+export const UPLOAD_MAX_BYTES = PHOTO_MAX_BYTES + THUMB_MAX_BYTES + 64 * 1024;
+
 /** Most photos one day can hold. */
 export const PHOTOS_PER_DAY = 12;

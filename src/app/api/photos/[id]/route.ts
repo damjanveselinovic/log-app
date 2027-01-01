@@ -29,7 +29,13 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/photos/[
   if (!row) return json({ error: "No photo" }, 404);
 
   const wantsThumb = request.nextUrl.searchParams.get("size") === "thumb";
-  const bytes = await getPhotoStore().get(wantsThumb && row.thumbKey ? row.thumbKey : row.key);
+  let bytes: ArrayBuffer | null;
+  try {
+    bytes = await getPhotoStore().get(wantsThumb && row.thumbKey ? row.thumbKey : row.key);
+  } catch (err) {
+    console.error("[photos] read failed", err);
+    return json({ error: "Couldn't load the photo." }, 502);
+  }
   if (!bytes) return json({ error: "No photo" }, 404);
 
   return new Response(bytes, {
