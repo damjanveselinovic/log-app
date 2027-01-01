@@ -68,7 +68,7 @@ field is optional and only the fields sent are written:
 { "date": "2026-12-31", "steps": 8432, "screenTimeMinutes": 135 }
 ```
 
-- `date` defaults to the logical day (a day ends at 03:00, Europe/Belgrade)
+- `date` defaults to today (the calendar day in Europe/Belgrade); a later date is refused
 - `screenTimeSeconds` may be sent instead of `screenTimeMinutes`
 - numbers may also be sent as plain numeric text (`"8432.0"`)
 - `GET /api/sync` with the token returns `{ ok, today }`, to test the setup
@@ -92,7 +92,7 @@ it isn't applied; revisit when drizzle-kit 1.0 is stable.
 - `src/app/manifest.ts`, `public/icons/`: PWA manifest and icons (`icon.svg` is the source)
 - `src/lib/auth/`: session cookie (JWT), password and sync-token checks, login/logout actions
 - `src/lib/rate-limit.ts`: Postgres-backed rate limits (login, sync)
-- `src/lib/dates.ts`: logical day (Europe/Belgrade, day starts at 03:00), weeks/months/years
+- `src/lib/dates.ts`: the app's day (Europe/Belgrade calendar day, midnight to midnight), weeks/months/years
 - `src/lib/metrics.ts`: **metric registry**: every chartable value (label, hue, format, streak rule); Calendar and Stats only loop over it
 - `src/lib/stats.ts`: totals, averages, streaks, chart series (pure functions)
 - `src/lib/day.ts`: shared types and limits for a day (fields, workout, custom tracker values)

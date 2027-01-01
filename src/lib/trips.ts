@@ -1,5 +1,5 @@
 /*
- * Trips: a name and an inclusive range of logical days. With a rate, money on
+ * Trips: a name and an inclusive range of calendar days. With a rate, money on
  * those days is entered in euros and also stored as dinars, so stats stay in RSD.
  * Client-safe.
  */

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { clientIp } from "@/lib/auth/server";
 import { checkSyncToken } from "@/lib/auth/secrets";
-import { addDays, isIsoDate, logicalDate } from "@/lib/dates";
+import { isIsoDate, logicalDate } from "@/lib/dates";
 import { LIMITS } from "@/lib/day";
 import { LIMITS as RATE_LIMITS, consumeRateLimit } from "@/lib/rate-limit";
 import { writeDayChanges } from "@/lib/server/day-writes";
@@ -15,7 +15,7 @@ import { writeDayChanges } from "@/lib/server/day-writes";
  *
  *   GET  /api/sync → { ok, today }: checks the token (for setting up the Shortcut)
  *   POST /api/sync → JSON body, every field optional:
- *     date               "yyyy-mm-dd"; defaults to the logical day (day ends at 03:00)
+ *     date               "yyyy-mm-dd"; defaults to today (Europe/Belgrade)
  *     steps              number (or numeric text), rounded
  *     screenTimeMinutes  number, or screenTimeSeconds
  *   Only the fields sent are written; the day's other values stay as they are.
@@ -82,8 +82,7 @@ export async function POST(request: NextRequest) {
 
   const today = logicalDate();
   const date = input.date ?? today;
-  // The Shortcut may send the calendar date shortly after midnight, which is one day ahead of the logical day.
-  if (date > addDays(today, 1)) return json({ error: "That date is in the future." }, 400);
+  if (date > today) return json({ error: "That date is in the future." }, 400);
 
   const fields: { steps?: number; screenTimeMinutes?: number } = {};
   if (input.steps !== undefined) {

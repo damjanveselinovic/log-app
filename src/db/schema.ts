@@ -41,7 +41,7 @@ export const days = pgTable(
   "days",
   {
     id: serial().primaryKey(),
-    /** Logical day in Europe/Belgrade (a day runs 03:00 → 03:00). */
+    /** Calendar day in Europe/Belgrade (midnight to midnight). */
     date: date({ mode: "string" }).notNull().unique(),
 
     gym: boolean(),
@@ -193,7 +193,7 @@ export const expenses = pgTable(
 // ─── Trips ───────────────────────────────────────────────────────────────────
 
 /**
- * A trip: a name and a date range (inclusive, logical days; trips may be in the
+ * A trip: a name and a date range (inclusive, calendar days; trips may be in the
  * future and never overlap). With a rate, money on its days is entered in euros.
  */
 export const trips = pgTable(
