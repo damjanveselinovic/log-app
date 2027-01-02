@@ -99,7 +99,21 @@ export function PhotoBackdrop({ photo, shade = "bottom" }: { photo: DayPhoto; sh
 }
 
 /** Label and value rows (people, categories): the first one larger. */
-export function RankList({ rows }: { rows: { label: string; value: string }[] }) {
+export function RankList({ rows, stacked = false }: { rows: { label: string; value: string }[]; stacked?: boolean }) {
+  if (stacked) {
+    return (
+      <ul className="mt-6 space-y-4">
+        {rows.map((row, i) => (
+          <li key={`${row.label}-${i}`}>
+            <Rise i={i + 2}>
+              <span className="block text-title font-bold break-words">{row.label}</span>
+              <span className="block text-headline font-semibold tabular-nums opacity-85">{row.value}</span>
+            </Rise>
+          </li>
+        ))}
+      </ul>
+    );
+  }
   return (
     <ol className="mt-6 space-y-3">
       {rows.map((row, i) => (

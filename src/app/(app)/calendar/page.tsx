@@ -12,7 +12,7 @@ import { getAppSettings } from "@/lib/data/app-settings";
 import { getDayMemory } from "@/lib/data/day";
 import { getDayRecords, getPhotoCovers, getPhotosByDay } from "@/lib/data/records";
 import { getTrackers } from "@/lib/data/trackers";
-import { getTripsInRange } from "@/lib/data/trips";
+import { getLastTripEnd, getTripsInRange } from "@/lib/data/trips";
 import { isTripDay } from "@/lib/trips";
 import { eachDay, logicalDate, periodLabel, periodRange, shiftPeriod } from "@/lib/dates";
 import { getMetrics } from "@/lib/metrics";
@@ -58,12 +58,15 @@ async function resolvePeriod(searchParams: SearchParams) {
   await connection();
   const today = logicalDate();
   const view = parsePeriod<View>(params.view, ["day", "month", "year"], "month");
-  const anchor = parseAnchor(params.date, view, today);
-  return { today, view, anchor };
+  // Months and years can go ahead as far as the latest upcoming trip; days stop at today.
+  const lastTrip = view === "day" ? null : await getLastTripEnd();
+  const limit = lastTrip && lastTrip > today ? lastTrip : today;
+  const anchor = parseAnchor(params.date, view, today, limit);
+  return { today, view, anchor, limit };
 }
 
 async function CalendarControls({ searchParams }: { searchParams: SearchParams }) {
-  const { today, view, anchor } = await resolvePeriod(searchParams);
+  const { today, view, anchor, limit } = await resolvePeriod(searchParams);
   const isCurrent = periodRange(view, today).start === periodRange(view, anchor).start;
   const next = shiftPeriod(view, anchor, 1);
   const switchAnchor = isCurrent ? today : anchor;
@@ -79,7 +82,7 @@ async function CalendarControls({ searchParams }: { searchParams: SearchParams }
       }}
       label={periodLabel(view, anchor, today)}
       prevHref={periodHref("/calendar", view, shiftPeriod(view, anchor, -1), today)}
-      nextHref={next <= today ? periodHref("/calendar", view, next, today) : null}
+      nextHref={next <= limit ? periodHref("/calendar", view, next, today) : null}
       currentHref={isCurrent ? null : periodHref("/calendar", view, today, today)}
     />
   );
@@ -139,6 +142,19 @@ async function CalendarContent({ searchParams }: { searchParams: SearchParams })
       View on map
     </Link>
   ) : undefined;
+
+  // A period that hasn't started: only its trips (nothing else can be logged yet).
+  if (start > today) {
+    return (
+      <>
+        <TripChips trips={trips} today={today} />
+        {view === "month" && memoryGroup && <MonthView {...viewProps} groups={[memoryGroup]} photosByDay={{}} trips={trips} />}
+        <p className="px-4 text-subhead text-label-2">
+          {trips.length ? "Upcoming trips are marked here. Everything else fills in as the days come." : "Nothing planned yet."}
+        </p>
+      </>
+    );
+  }
 
   return view === "month" ? (
     <>

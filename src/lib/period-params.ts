@@ -10,10 +10,13 @@ export function parsePeriod<T extends Period>(param: Param, allowed: readonly T[
   return allowed.includes(value as T) ? (value as T) : fallback;
 }
 
-/** Reads ?date=, normalised to the start of its period and never after today. */
-export function parseAnchor(param: Param, period: Period, today: string): string {
+/**
+ * Reads ?date=, normalised to the start of its period and never after `max`
+ * (today, unless the caller allows later dates, e.g. up to an upcoming trip).
+ */
+export function parseAnchor(param: Param, period: Period, today: string, max: string = today): string {
   const value = first(param);
-  const date = isIsoDate(value) && value <= today ? value : today;
+  const date = isIsoDate(value) && value <= (max > today ? max : today) ? value : today;
   return period === "day" ? date : periodRange(period, date).start;
 }
 

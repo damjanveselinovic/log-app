@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, desc, eq, gte, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lte, max } from "drizzle-orm";
+import { cache } from "react";
 import { getDb } from "@/db";
 import { dayPhotos, days, trips } from "@/db/schema";
 import { requireAuth } from "@/lib/auth/server";
@@ -30,6 +31,16 @@ export async function getTrip(id: number): Promise<Trip | null> {
   const [row] = await getDb().select(tripColumns).from(trips).where(eq(trips.id, id));
   return row ?? null;
 }
+
+/**
+ * The last day of the latest trip, or null. Per request (React cache), since the
+ * Calendar's controls and content both ask.
+ */
+export const getLastTripEnd = cache(async (): Promise<string | null> => {
+  await requireAuth();
+  const [row] = await getDb().select({ end: max(trips.endDate) }).from(trips);
+  return row?.end ?? null;
+});
 
 /** Trips that overlap a date range (inclusive), in date order. */
 export async function getTripsInRange(start: string, end: string): Promise<Trip[]> {

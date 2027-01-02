@@ -105,9 +105,10 @@ it isn't applied; revisit when drizzle-kit 1.0 is stable.
 - `src/lib/client/map/style.ts`: the Apple-Maps-like light and dark map styles on OpenFreeMap vector tiles (no API key)
 - `src/app/(app)/map`: "View on map" (`?view=month|year&date=…`, `?trip=…` or `?view=all`)
 - `src/lib/trips.ts`, `src/lib/data/trips.ts`, `src/lib/actions/trips.ts`, `src/lib/server/trip-writes.ts`: trips (dates, euro rate, no overlaps) and their recap data
-- `src/app/(app)/trips`, `src/components/trips/`: trip list and form (Calendar → Trips), the recap story (`/trips/[id]/recap`) and the "recap is ready" card on Today
-- `src/components/story/`: the full-screen story player (progress bars, tap/swipe/hold, keys) and slide building blocks; loaded only when a story opens, shared with Log Wrapped
-- `src/components/calendar/TripChips.tsx`: trips in the Calendar (trip days are also marked under the Memory month)
+- `src/app/(app)/trips`, `src/components/trips/`: trip list and form (Calendar → Trips), the recap story (`/trips/[id]/recap`)
+- `src/components/story/`: the full-screen story player (progress bars, tap/swipe/hold, keys), slide building blocks shared by trip recaps and Log Wrapped (`common.tsx`), and the "ready to watch" cards on Today (`RecapCards.tsx`); the player loads only when a story opens
+- `src/lib/wrapped.ts`, `src/lib/data/wrapped.ts`, `src/components/wrapped/`: Log Wrapped, a month's or year's story (`/wrapped/2026-12`, `/wrapped/2026`), computed when opened. Offered on Today in the first week of a month (and the first two weeks of January for the year) and from Stats → Month / Year, once a period has 3+ logged days; a slide appears only when it has enough data
+- `src/components/calendar/TripChips.tsx`: trips in the Calendar (trip days are also marked under the Memory month). The Calendar's month and year views go ahead as far as the last upcoming trip
 - `scripts/copy-map-worker.mjs`: copies MapLibre's web worker to `public/vendor/` before dev and build (not committed)
 - `src/components/calendar/MemoryMonthGrid.tsx`: the Memory month with photo thumbnails
 - `src/components/ui/Duration.tsx`, `DurationInput.tsx`: screen time as "5h 49m" with small units, and its input

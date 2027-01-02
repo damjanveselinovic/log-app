@@ -27,7 +27,7 @@ export function PeriodControls<V extends string>({
   viewHrefs: Record<V, string>;
   label: string;
   prevHref: string;
-  /** null when the next period is in the future. */
+  /** null when there's nothing to show after this period (usually: it's in the future). */
   nextHref: string | null;
   /** Link back to the current period, or null when already there. */
   currentHref: string | null;

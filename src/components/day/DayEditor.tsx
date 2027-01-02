@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { TripRecapCards } from "@/components/trips/TripRecapCard";
+import { RecapCards, type RecapOffer } from "@/components/story/RecapCards";
 import { ErrorToast } from "@/components/ui/Toast";
 import { saveDay } from "@/lib/actions/day";
 import type { DayEditorData } from "@/lib/data/day";
@@ -31,12 +31,15 @@ export function DayEditor({
   data,
   goals,
   avatar,
+  offers,
 }: {
   date: string;
   today: string;
   data: DayEditorData;
   goals: Goals;
   avatar: AvatarBadge;
+  /** "Your recap is ready" cards (Today only). */
+  offers: RecapOffer[];
 }) {
   const [store] = useState(() => new DayStore(date, data.draft, saveDay));
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
@@ -92,7 +95,7 @@ export function DayEditor({
   return (
     <>
       <DayHeader date={date} today={today} save={state} avatar={avatar} trip={data.trip} />
-      {date === today && data.recentTrips.length > 0 && <TripRecapCards trips={data.recentTrips} today={today} />}
+      {offers.length > 0 && <RecapCards offers={offers} />}
 
       <ActivityRings fields={draft.fields} goals={goals} />
 

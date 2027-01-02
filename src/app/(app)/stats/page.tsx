@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { InsightsCard } from "@/components/stats/InsightsCard";
 import { MetricStatSlide } from "@/components/stats/MetricStatSlide";
 import { WeeklyRecap } from "@/components/stats/WeeklyRecap";
+import { WrappedButton } from "@/components/wrapped/WrappedButton";
 import { Card, Section } from "@/components/ui/Card";
 import { SwipeCards } from "@/components/ui/SwipeCards";
 import { Page, PageHeader } from "@/components/ui/Page";
@@ -17,6 +18,7 @@ import { computeInsights, weekStats } from "@/lib/insights";
 import { formatValue, getMetrics, groupMetrics } from "@/lib/metrics";
 import { parseAnchor, parsePeriod, periodHref } from "@/lib/period-params";
 import { computeStreaks, isLogged, summarize, toRecordMap } from "@/lib/stats";
+import { WRAPPED_MIN_DAYS, wrappedPeriod } from "@/lib/wrapped";
 
 const VIEWS = [
   { value: "week", label: "Week" },
@@ -121,6 +123,10 @@ async function StatsContent({ searchParams }: { searchParams: PageProps<"/stats"
         nextHref={next <= today ? periodHref("/stats", view, next, today) : null}
         currentHref={isCurrent ? null : periodHref("/stats", view, today, today)}
       />
+
+      {view !== "week" && loggedDays >= WRAPPED_MIN_DAYS && (
+        <WrappedButton period={wrappedPeriod(view, anchor, today)} soFar={isCurrent} />
+      )}
 
       <Section title="Overview">
         <Card className="p-4">
